@@ -3,18 +3,11 @@ render_mode use_debanding;
 
 uniform vec3 sun_direction = vec3(0.163, 0.204, -0.97);
 
-float hash(vec2 v) {
-	vec3 p = fract(v.xyx * vec3(.1031, .11369, .13787));
-	p += dot(p, p.yzx + 19.19);
-	return fract((p.x + p.y) * p.z);
-}
+uniform sampler2D cloud_noise : filter_linear, repeat_enable;
 
 float noise(vec2 v) {
-	vec2 f = fract(v);
-	f = f * f * (3.0 - 2.0 * f);
-	vec2 i = floor(v);
-	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
-		mix(hash(i + vec2(0,1)), hash(i + vec2(1)), f.x), f.y);
+	vec2 f = smoothstep(vec2(0.), vec2(1.), fract(v));
+	return texture(cloud_noise, (floor(v) + f + 0.5) / 64.0).r;
 }
 
 void sky() {

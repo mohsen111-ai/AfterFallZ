@@ -1,6 +1,6 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.1.0** is the Phase 1 controls preview, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.1.1** is the Phase 1 controls preview, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
 
 ## Mercy Pass
 
@@ -14,11 +14,34 @@ Start Game drops you on a short stretch of Highway 17. Follow the diamond to eac
 | Use a nearby panel | Power button | E or left click |
 | Pause or resume | Pause icon or Android Back | Escape |
 
-Settings includes graphics quality, 30 or 60 FPS cap, look sensitivity, volume, control size, opacity and a draggable touch layout. Diagnostics reports FPS, peak frame interval over the last half second, static memory tracked by Godot and draw calls. Preferences persist locally. The course resets when you restart. Android interruptions pause play.
+Settings includes graphics quality, a 30 or 60 FPS limit, look sensitivity, a separate vertical swipe multiplier, volume, control size, opacity and a draggable touch layout. Preferences persist locally. The course resets when you restart. Android interruptions pause play.
+
+In 0.1.1 the camera smooths movement between physics ticks and responds directly to swipes. Try walking from the asphalt across the gravel shoulder onto grass, then onto the concrete by the pumps. Each surface has three original footstep sounds.
+
+### Performance
+
+Start with **Medium**, **60** and **Diagnostics** on. The FPS limit sets a ceiling. The overlay reports the average FPS over roughly half a second, the 1% low and peak frame time over the last five seconds, and the current 3D render scale. The 1% low is the rate corresponding to the mean duration of the slowest 1% of frames. A 60 FPS frame takes about 16.7 ms. Pausing clears the history.
+
+| Preset | 3D scale limit | Shadow distance | MSAA |
+|---|---|---|---|
+| Low | 65%, up to 640 px tall | Off | Off |
+| Medium | 83%, up to 800 px tall | 28 m | Off |
+| High | 100%, up to 960 px tall | 39 m | 2× |
+
+The UI stays at the screen resolution. Medium and High use one shadow map with a gradual distance fade to avoid the visible jump in detail near the camera.
 
 ## Running and testing
 
-Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing and preference reload.
+Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing, camera response, surface audio, performance diagnostics and preference reload.
+
+For a repeatable geometry comparison, run `godot --path game --script "$PWD/tests/render_probe.gd"` with a graphical display after import. The probe samples nine camera views on High. Set AFZ_REPORT to an existing directory to save the corresponding images. Use the same viewport size and renderer across builds. The probe measures geometry and draw calls. Measure frame rate on the phone.
+
+At 1280 × 720 on Godot 4.6.3 Mobile with software Vulkan, the nine views averaged the following counts. Smaller vegetation groups let the renderer skip more geometry at the cost of extra draw calls.
+
+| Preview | Visible primitives | Shadow primitives | Visible draw calls |
+|---|---:|---:|---:|
+| 0.1.0 | 254,267 | 18,693 | 15.3 |
+| 0.1.1 | 52,203 | 9,515 | 29.9 |
 
 For the ARM64 preview APK, install matching Android export templates, OpenJDK 17 or later and Android SDK platform-tools and build-tools 36.0.0. Set JAVA_HOME and ANDROID_HOME, then run `tools/android.sh`. Use the Godot editor's Android paths if existing editor settings point elsewhere. The script verifies signing, alignment, package identity, architecture, offline permissions and notices. It tests the packaged Godot resources on the host before publishing `build/AfterFallZ.apk`. Device testing is still required.
 

@@ -2,6 +2,9 @@
 extends Node
 
 const RATE := 16000
+const Footsteps = preload("res://audio/footsteps.gd")
+
+var _bank := Footsteps.new()
 
 var _steps := AudioStreamPlayer.new()
 var _tones := AudioStreamPlayer.new()
@@ -13,15 +16,15 @@ var _finish: AudioStreamWAV
 func _ready() -> void:
 	for channel in [_wind, _tones, _steps]:
 		add_child(channel)
-	_steps.stream = _sample("step", .17)
 	_click = _sample("power", .32)
 	_finish = _sample("signal", 1.34)
 	_wind.stream = _sample("wind", 4)
 	_wind.play()
 
 
-func step() -> void:
-	_steps.pitch_scale = randf_range(.88, 1.11)
+func step(surface: StringName) -> void:
+	_steps.stream = _bank.next(surface)
+	_steps.pitch_scale = randf_range(.96, 1.04)
 	_steps.play()
 
 
@@ -51,8 +54,6 @@ func _sample(kind: String, duration: float) -> AudioStreamWAV:
 					filtered
 					* (.083 + .026 * cos(TAU * t / duration) + .019 * sin(TAU * 3 * t / duration))
 				)
-			"step":
-				amplitude = (.5 * filtered + .06 * noise + .15 * sin(413 * t)) * exp(-25 * t)
 			"power":
 				amplitude = sin(TAU * 740 * t) * exp(-13 * t) * .21 + noise * .3 * exp(-85 * t)
 			"signal":

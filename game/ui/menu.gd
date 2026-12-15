@@ -151,10 +151,11 @@ func _button(title: String, action: String, p: Vector2, primary := false, width 
 func _settings() -> void:
 	var p := size * .5 - Vector2(510, 310)
 	_label("SETTINGS", p, 54, WHITE, HEAD)
-	_slider(p + Vector2(0, 106), "sensitivity", "Look sensitivity", .3, 2.5)
-	_slider(p + Vector2(0, 214), "scale", "Control size", .75, 1.35)
-	_slider(p + Vector2(0, 322), "opacity", "Control opacity", .3, 1)
-	_slider(p + Vector2(0, 430), "volume", "Sound volume", 0, 1)
+	_slider(p + Vector2(0, 92), "sensitivity", "Look sensitivity", .3, 2.5)
+	_slider(p + Vector2(0, 182), "pitch_scale", "Vertical swipe", .4, 1.4)
+	_slider(p + Vector2(0, 272), "scale", "Control size", .75, 1.35)
+	_slider(p + Vector2(0, 362), "opacity", "Control opacity", .3, 1)
+	_slider(p + Vector2(0, 452), "volume", "Sound volume", 0, 1)
 	for i in 3:
 		var key: String = ["quality", "fps", "stats"][i]
 		var options: Array = [["LOW", "MEDIUM", "HIGH"], [30, 60], [false, true]][i]

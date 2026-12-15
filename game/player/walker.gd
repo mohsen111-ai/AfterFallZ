@@ -1,12 +1,15 @@
 extends CharacterBody3D
 
-signal step
+signal step(foot: Vector3)
 
+const EYE := Vector3(0, 1.63, 0)
 const SPAWN := Vector3(0, .05, 14.5)
 var camera := Camera3D.new()
 var move_stick := Vector2.ZERO
 var jump_requested := false
 var sensitivity := 1.0
+var pitch_scale := .80
+var _previous := Vector3.ZERO
 var _step_distance := 0.0
 
 
@@ -19,7 +22,7 @@ func _ready() -> void:
 	body.position.y = shape.height * .5
 	add_child(body)
 	add_child(camera)
-	camera.position.y = 1.63
+	camera.top_level = true
 	camera.fov = 68
 	camera.near = .05
 	camera.far = 290
@@ -29,20 +32,35 @@ func _ready() -> void:
 func reset() -> void:
 	position = SPAWN
 	rotation.y = -.31
-	camera.rotation.x = 0
+	camera.rotation = Vector3(0, rotation.y, 0)
 	_step_distance = 0
 	stop()
 
 
 func stop() -> void:
+	_previous = global_position
+	camera.global_position = _previous + EYE
 	velocity = Vector3.ZERO
 	move_stick = Vector2.ZERO
 	jump_requested = false
 
 
-func look(relative: Vector2) -> void:
-	rotate_y(-relative.x * .003 * sensitivity)
-	camera.rotation.x = clampf(camera.rotation.x - relative.y * .003 * sensitivity, -1.42, 1.42)
+func look(relative: Vector2, touch := false) -> void:
+	# The viewport already maps drag distances to logical pixels. Apply each
+	# delta once and keep rotation independent of physics and frame rate.
+	var radians := (.0038 if touch else .003) * sensitivity
+	rotate_y(-relative.x * radians)
+	camera.rotation.y = rotation.y
+	var pitch := relative.y * radians * (pitch_scale if touch else 1.0)
+	camera.rotation.x = clampf(camera.rotation.x - pitch, -1.42, 1.42)
+
+
+func _process(_delta: float) -> void:
+	# Only interpolate translation. Swipes, including direction reversals,
+	# are visible immediately, without a trailing camera after finger release.
+	camera.global_position = (
+		_previous.lerp(global_position, Engine.get_physics_interpolation_fraction()) + EYE
+	)
 
 
 func _physics_process(delta: float) -> void:
@@ -60,11 +78,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= delta * 16.0
 	jump_requested = false
+	_previous = global_position
+	var grounded := is_on_floor()
 	move_and_slide()
-	if is_on_floor():
-		_step_distance += get_position_delta().length()
-		if _step_distance > (2.0 if sprint else 1.65):
-			_step_distance = 0
-			step.emit()
+	if grounded and is_on_floor():
+		var travel := get_position_delta()
+		_step_distance += Vector2(travel.x, travel.z).length()
+		var stride := 1.9 if sprint else 1.42
+		if _step_distance >= stride:
+			_step_distance -= stride
+			step.emit(global_position)
+	else:
+		_step_distance = 0.0
 	if position.y < -4:
 		reset()

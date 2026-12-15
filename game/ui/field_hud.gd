@@ -16,9 +16,15 @@ var completed := 0
 var goal := Vector3.ZERO
 var reachable := false
 var _owners := {}
+var _last_view := Transform3D.IDENTITY
+var _last_count := -1
+var _last_reachable := false
 var _stats := ""
-var _time := 0.0
-var _slowest := 0.0
+var _last_frame := 0
+var _frame_times: Array[int] = []
+var _window_usec := 0
+var _report_usec := 0
+var _report_count := 0
 
 
 func _ready() -> void:
@@ -43,7 +49,15 @@ func center(key: String) -> Vector2:
 
 
 func clear_input() -> void:
+	_last_count = -1
+	queue_redraw()
 	_owners.clear()
+	_last_frame = 0
+	_frame_times.clear()
+	_window_usec = 0
+	_report_usec = 0
+	_report_count = 0
+	_stats = ""
 	walker.stop()
 
 
@@ -94,9 +108,10 @@ func _drag(id: int, p: Vector2, relative: Vector2) -> void:
 				return
 		prefs.layout[role] = p / size
 	elif role == "look":
-		walker.look(relative)
+		walker.look(relative, true)
 	elif role == "move":
 		_move(p)
+		queue_redraw()
 
 
 func _release(id: int) -> void:
@@ -108,6 +123,8 @@ func _release(id: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
+	if editing or event is InputEventScreenTouch:
+		queue_redraw()
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled:
 			_press(event.index, event.position)
@@ -136,24 +153,61 @@ func _input(event: InputEvent) -> void:
 				action.emit("use")
 
 
-func _process(delta: float) -> void:
-	if not visible:
+# Rate corresponding to the mean duration of the slowest 1% of frames.
+static func low_fps(intervals: Array[int]) -> float:
+	if intervals.is_empty():
+		return 0.0
+	var times := intervals.duplicate()
+	times.sort()
+	var count := ceili(times.size() * .01)
+	var total := 0
+	for i in count:
+		total += times[-1 - i]
+	return 1000000.0 * count / maxi(1, total)
+
+
+func _measure(now: int) -> void:
+	var elapsed := now - _last_frame
+	var first := _last_frame == 0
+	_last_frame = now
+	if first or elapsed <= 0:
 		return
-	_time += delta
-	_slowest = maxf(_slowest, delta)
-	if _time >= .5:
-		_stats = (
-			"%d FPS    /    %.1f ms peak    /    %.1f MiB static    /    %d draws"
-			% [
-				Engine.get_frames_per_second(),
-				1000 * _slowest,
-				OS.get_static_memory_usage() / 1048576.0,
-				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-			]
-		)
-		_slowest = 0
-		_time = 0
+	_window_usec += elapsed
+	_frame_times.append(elapsed)
+	while _frame_times.size() > 1 and _window_usec - _frame_times[0] >= 5000000:
+		_window_usec -= _frame_times.pop_front()
+	_report_usec += elapsed
+	_report_count += 1
+	if _report_usec < 500000:
+		return
+	_stats = (
+		"%d FPS    /    1%% LOW  %d    /    %.1f ms peak    /    %d%% 3D"
+		% [
+			roundi(1000000.0 * _report_count / _report_usec),
+			roundi(low_fps(_frame_times)),
+			_frame_times.max() / 1000.0,
+			roundi(get_viewport().scaling_3d_scale * 100)
+		]
+	)
+	_report_count = 0
+	_report_usec = 0
 	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if not visible or editing:
+		return
+	if prefs.stats:
+		_measure(Time.get_ticks_usec())
+	if (
+		_last_count != completed
+		or reachable != _last_reachable
+		or (completed < 3 and _last_view != walker.camera.global_transform)
+	):
+		_last_view = walker.camera.global_transform
+		_last_count = completed
+		_last_reachable = reachable
+		queue_redraw()
 
 
 func _text(at: Vector2, message: String, fs := 23, color := WHITE) -> void:
@@ -233,7 +287,7 @@ func _objective() -> void:
 	_text(
 		panel + Vector2(19, 60), "Restore tower power" if completed < 3 else "Signal restored", 26
 	)
-	if prefs.stats:
+	if prefs.stats and not _stats.is_empty():
 		draw_rect(Rect2(48, 117, 459, 38), INK)
 		_text(Vector2(60, 144), _stats, 20)
 	if completed == 3:

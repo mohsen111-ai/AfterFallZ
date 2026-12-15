@@ -11,7 +11,7 @@ const STEEL := Color("3c4947")
 const DARK := Color("232827")
 const WOOD := Color("886048")
 const GLOW := Color("ffd48a")
-const PANELS := [Vector3(5.5, 0, 2.8), Vector3(14, 0, -11.19), Vector3(9, 0, -24.5)]
+const PANELS := [Vector3(5.5, 0, 2.8), Vector3(14, 0, -11.19), Vector3(9, 0, -23.9)]
 
 var sunlight := DirectionalLight3D.new()
 var props := Geometry.new()
@@ -37,6 +37,19 @@ func _ready() -> void:
 	luminous.bake(self, false, false)
 
 
+# One small repeating lookup replaces twelve procedural hashes per sky pixel.
+func _cloud_noise() -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1709
+	var pixels := PackedByteArray()
+	pixels.resize(64 * 64)
+	for i in pixels.size():
+		pixels[i] = rng.randi() & 255
+	return ImageTexture.create_from_image(
+		Image.create_from_data(64, 64, false, Image.FORMAT_R8, pixels)
+	)
+
+
 func _light() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
@@ -45,6 +58,7 @@ func _light() -> void:
 	env.sky = Sky.new()
 	var shader := ShaderMaterial.new()
 	shader.shader = SKY
+	shader.set_shader_parameter("cloud_noise", _cloud_noise())
 	env.sky.sky_material = shader
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -64,8 +78,10 @@ func _light() -> void:
 	sunlight.light_color = Color("ffce8a")
 	sunlight.light_energy = 1.42
 	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sunlight.directional_shadow_max_distance = 47
+	# One map keeps the same texel density as the player walks past the pumps.
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sunlight.directional_shadow_fade_start = .69
+	sunlight.shadow_blur = .55
 	sunlight.shadow_opacity = .79
 	add_child(sunlight)
 	sunlight.look_at(Vector3(-.47, -.44, 1))

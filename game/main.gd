@@ -20,6 +20,7 @@ var prefs := {
 	"fps": 60,
 	"stats": false,
 	"sensitivity": 1.0,
+	"pitch_scale": .80,
 	"volume": .8,
 	"opacity": .75,
 	"scale": 1.0,
@@ -41,7 +42,8 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(menu)
 	add_child(sound)
-	walker.step.connect(sound.step)
+	walker.step.connect(_footstep)
+	get_window().size_changed.connect(_render_scale)
 	menu.command.connect(_command)
 	menu.changed.connect(_change)
 	hud.action.connect(_command)
@@ -62,6 +64,7 @@ func _load_settings() -> void:
 	if prefs.fps not in [30, 60]:
 		prefs.fps = 60
 	prefs.sensitivity = clampf(prefs.sensitivity, .3, 2.5)
+	prefs.pitch_scale = clampf(prefs.pitch_scale, .4, 1.4)
 	prefs.scale = clampf(prefs.scale, .75, 1.35)
 	prefs.volume = clampf(prefs.volume, 0, 1)
 	prefs.opacity = clampf(prefs.opacity, .3, 1)
@@ -78,6 +81,10 @@ func _save_settings() -> void:
 		push_warning("Settings could not be saved")
 
 
+func _footstep(foot: Vector3) -> void:
+	sound.step(PassScene.Landscape.surface_at(foot))
+
+
 func _change(key: String, value: Variant) -> void:
 	prefs[key] = value
 	_apply_settings()
@@ -85,19 +92,32 @@ func _change(key: String, value: Variant) -> void:
 
 func _apply_settings() -> void:
 	walker.sensitivity = prefs.sensitivity
+	walker.pitch_scale = prefs.pitch_scale
 	Engine.max_fps = prefs.fps
 	AudioServer.set_bus_volume_linear(0, prefs.volume)
 	var quality: int = ["LOW", "MEDIUM", "HIGH"].find(prefs.quality)
 	district.sunlight.shadow_enabled = quality > 0
-	district.sunlight.directional_shadow_max_distance = 34 if quality == 1 else 56
-	get_viewport().scaling_3d_scale = [.65, .85, 1.0][quality]
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
+	district.sunlight.directional_shadow_max_distance = 28 if quality == 1 else 39
+	get_viewport().msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
+	_render_scale()
+
+
+# Bound fill cost on high-density panels. Only the 3D buffer is scaled.
+static func scale_for(quality: String, height: int) -> float:
+	var level := ["LOW", "MEDIUM", "HIGH"].find(quality)
+	var cap: float = [640, 800, 960][level]
+	return clampf(cap / maxi(1, height), .25, [.65, .83, 1.0][level])
+
+
+func _render_scale() -> void:
+	get_viewport().scaling_3d_scale = scale_for(prefs.quality, get_window().size.y)
 
 
 func _show(next: String) -> void:
 	state = next
 	hud.clear_input()
 	walker.set_physics_process(state == "play")
+	walker.set_process(state == "play")
 	hud.editing = state == "layout"
 	hud.visible = state in ["layout", "play"]
 	menu.open(state, prefs)

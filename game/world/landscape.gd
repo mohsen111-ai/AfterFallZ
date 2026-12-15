@@ -2,6 +2,12 @@
 extends Node3D
 
 const Geometry = preload("res://world/geometry.gd")
+# Contact zones and the meshes use the same dimensions.
+const ASPHALT_HALF_WIDTH := 4.25
+const SHOULDER_EDGE := 5.25
+const FORECOURT := Rect2(4.25, -19.5, 17.5, 31)
+const PLAY_AREA := Rect2(-10, -31, 34, 52)
+
 var rng := RandomNumberGenerator.new()
 var ground := Geometry.new()
 
@@ -16,16 +22,39 @@ func _ready() -> void:
 	ground.bake(self, true, false)
 
 
+static func surface_at(foot: Vector3) -> StringName:
+	var x := absf(foot.x)
+	if x <= ASPHALT_HALF_WIDTH:
+		return &"asphalt"
+	if FORECOURT.has_point(Vector2(foot.x, foot.z)):
+		return &"concrete"
+	if x <= SHOULDER_EDGE:
+		return &"gravel"
+	return &"grass"
+
+
 func _road() -> void:
 	ground.box(Vector3(0, -0.12, 0), Vector3(420, 0.21, 420), Color("716348"))
-	ground.box(Vector3(0, -0.05, 0), Vector3(10.5, 0.085, 220), Color("8c8067"))
-	ground.box(Vector3(0, -0.05, 0), Vector3(8.5, 0.1, 220), Color("47484a"))
-	ground.box(Vector3(13, -0.05, -4), Vector3(17.5, 0.1, 31), Color("807768"))
+	ground.box(Vector3(0, -0.05, 0), Vector3(SHOULDER_EDGE * 2, 0.085, 220), Color("8c8067"))
+	ground.box(Vector3(0, -0.05, 0), Vector3(ASPHALT_HALF_WIDTH * 2, 0.1, 220), Color("47484a"))
+	var pad := FORECOURT.get_center()
+	ground.box(
+		Vector3(pad.x, -0.05, pad.y),
+		Vector3(FORECOURT.size.x, .1, FORECOURT.size.y),
+		Color("807768")
+	)
 	for side in [-1, 1]:
-		for i in range(-40, 40):
-			var z := i * 2.5
-			ground.box(Vector3(side * 3.85, 0.002, z), Vector3(.095, .004, 2.495), Color("bbb39d"))
-			ground.box(Vector3(side * 0.145, 0.002, z), Vector3(.098, .004, 2.495), Color("d39938"))
+		for line in [Vector2(3.85, .095), Vector2(.145, .098)]:
+			var x: float = side * line.x
+			var w: float = line.y * .5
+			var shade := Color("bbb39d") if line.x > 1 else Color("d39938")
+			ground.quad(
+				Vector3(x - w, .004, -100),
+				Vector3(x + w, .004, -100),
+				Vector3(x + w, .004, 100),
+				Vector3(x - w, .004, 100),
+				shade
+			)
 	# Chipped paint, old tar repairs and loose roadside stone.
 	for i in 750:
 		var x := rng.randf_range(-4.2, 4.2)
@@ -43,18 +72,20 @@ func _road() -> void:
 		var p := Vector3(rng.randf_range(-4, 4), .009, rng.randf_range(-29, 28))
 		for j in 6:
 			var q := p + Vector3(rng.randf_range(-.15, .45), 0, rng.randf_range(-.28, .28))
-			ground.beam(p, q, .012, Color("292926"), .008, 3)
+			var edge := (q - p).normalized().cross(Vector3.UP) * .012
+			ground.quad(p - edge, q - edge, q + edge, p + edge, Color("292926"))
 			p = q
 	for i in 1000:
 		var side := -1 if i % 2 else 1
 		var p := Vector3(side * rng.randf_range(4.1, 6.4), .004, rng.randf_range(-36, 36))
 		var s := rng.randf_range(.02, .18)
-		ground.box(
-			p,
-			Vector3(s, s * .44, s * .75),
-			Color("69604e").lightened(rng.randf_range(0, .24)),
-			Basis(Vector3.UP, i)
-		)
+		var color := Color("69604e").lightened(rng.randf_range(0, .24))
+		var offset := Vector3.RIGHT.rotated(Vector3.UP, i) * s * .57
+		var peak := p + Vector3.UP * s * .24
+		for j in 3:
+			var next := offset.rotated(Vector3.UP, -TAU / 3)
+			ground.tri(peak, p + offset, p + next, color)
+			offset = next
 
 
 func _ridges() -> void:
@@ -99,7 +130,31 @@ func _utility_lines() -> void:
 	props.bake(self)
 
 
+# Distant pines never come within 12 m of the fenced course. Their silhouette
+# stays fixed as the camera moves, with no visible LOD switch.
+func _distant_pine(leaves: Color) -> Mesh:
+	var pine := Geometry.new()
+	pine.beam(Vector3.ZERO, Vector3.UP * 3, .2, Color("48342b"), .14, 4)
+	for i in 5:
+		var radius := 2.5 - i * .435
+		var center := Vector3.UP * (1.55 + 1.6 * i)
+		var top := center + Vector3.UP * (3.6 - i * .275)
+		for side in 8:
+			var a := i * .65 + side * TAU / 8
+			var b := a + TAU / 8
+			var rim_a := Vector3(cos(a), 0, sin(a)) * radius
+			var rim_b := Vector3(cos(b), 0, sin(b)) * radius
+			if side % 2:
+				rim_a = rim_a * .8 + Vector3.UP * .31
+			else:
+				rim_b = rim_b * .8 + Vector3.UP * .31
+			pine.tri(top, center + rim_a, center + rim_b, leaves.lightened(i * .034))
+	return pine.mesh()
+
+
 func _woodland() -> void:
+	var far: Array[Transform3D] = []
+	var tints := PackedColorArray()
 	for kind in 3:
 		var pine := Geometry.new()
 		var leaves := [Color("2d4840"), Color("48553b"), Color("304138")][kind] as Color
@@ -123,7 +178,7 @@ func _woodland() -> void:
 				var col := leaves.lightened(.019 * level).darkened(rng.randf_range(.05, .34))
 				pine.tri(tip, rim[j], rim[(j + 1) % 16], col)
 				pine.tri(Vector3(0, base + .32, 0), rim[(j + 1) % 16], rim[j], leaves.darkened(.37))
-		var poses: Array[Transform3D] = []
+		var near: Array[Transform3D] = []
 		for i in 260:
 			var x := rng.randf_range(-75, 75)
 			var z := rng.randf_range(-79, 75)
@@ -131,44 +186,73 @@ func _woodland() -> void:
 				continue
 			var height := rng.randf_range(.48, 1.64)
 			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled(Vector3.ONE * height)
-			poses.append(Transform3D(basis, Vector3(x, 0, z)))
-		_instances(pine.mesh(true, true), poses)
+			var pose := Transform3D(basis, Vector3(x, 0, z))
+			if PLAY_AREA.grow(12).has_point(Vector2(x, z)):
+				near.append(pose)
+			else:
+				far.append(pose)
+				tints.append(leaves / Color("485540"))
+		_group_by_cell(pine.mesh(), near, 36.0)
+	_group_by_cell(_distant_pine(Color("485540")), far, 39.0, tints)
 
 
 func _grass() -> void:
-	for tone in [Color("a99453"), Color("777e45"), Color("7f713f")]:
-		var tuft := Geometry.new()
-		for i in 11:
-			var blade := Vector3(rng.randf_range(-.23, .23), -.02, rng.randf_range(-.23, .23))
-			var edge := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2) * .035
-			tuft.tri(
-				blade - edge,
-				blade + edge,
-				blade * 1.65 + Vector3.UP * rng.randf_range(.22, .7),
-				tone.darkened(rng.randf() * .38)
-			)
-		var poses: Array[Transform3D] = []
-		for i in 1550:
-			var x := rng.randf_range(-23, 30)
-			var z := rng.randf_range(-36, 31)
-			if absf(x) < 4.45 or (x > 5.5 and x < 21.6 and z > -19 and z < 11 and i % 32):
-				continue
-			var scale_factor := rng.randf_range(.3, 1.5)
-			poses.append(
-				Transform3D(
-					Basis(Vector3.UP, i * .35).scaled(Vector3.ONE * scale_factor), Vector3(x, 0, z)
-				)
-			)
-		_instances(tuft.mesh(true, true), poses)
+	var tuft := Geometry.new()
+	var poses: Array[Transform3D] = []
+	var tints := PackedColorArray()
+	for i in 10:
+		var blade := Vector3(rng.randf_range(-.23, .23), -.02, rng.randf_range(-.23, .23))
+		var edge := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2) * .035
+		tuft.tri(
+			blade - edge,
+			blade + edge,
+			blade * 1.65 + Vector3.UP * rng.randf_range(.22, .7),
+			Color.WHITE.darkened(rng.randf() * .38)
+		)
+	var tones := [Color("a99453"), Color("777e45"), Color("7f713f")]
+	for i in 4500:
+		var x := rng.randf_range(-23, 30)
+		var z := rng.randf_range(-36, 31)
+		var surface := surface_at(Vector3(x, 0, z))
+		if (
+			surface == &"asphalt"
+			or (surface == &"concrete" and i % 32)
+			or (surface == &"gravel" and i % 7)
+		):
+			continue
+		var scale_factor := rng.randf_range(.3, 1.5)
+		var basis := Basis(Vector3.UP, i * .35).scaled(Vector3.ONE * scale_factor)
+		poses.append(Transform3D(basis, Vector3(x, 0, z)))
+		tints.append(tones[i % 3])
+	_group_by_cell(tuft.mesh(true, true), poses, 24.0, tints)
 
 
-func _instances(surface: Mesh, poses: Array[Transform3D]) -> void:
-	var group := MultiMeshInstance3D.new()
-	group.multimesh = MultiMesh.new()
-	group.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	group.multimesh.mesh = surface
-	group.multimesh.instance_count = poses.size()
+# A MultiMesh is culled as one bounding box. Each cell contains a subset of
+# instances, with one draw per visible cell regardless of the number of tints.
+func _group_by_cell(
+	surface: Mesh, poses: Array[Transform3D], span: float, tints := PackedColorArray()
+) -> void:
+	var material: StandardMaterial3D = surface.surface_get_material(0)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	material.disable_receive_shadows = true
+	var groups := {}
 	for i in poses.size():
-		group.multimesh.set_instance_transform(i, poses[i])
-	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(group)
+		var p := poses[i].origin
+		var cell := Vector2i(floori(p.x / span), floori(p.z / span))
+		if not groups.has(cell):
+			groups[cell] = []
+		groups[cell].append(i)
+	for indices in groups.values():
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = surface
+		batch.use_colors = not tints.is_empty()
+		batch.instance_count = indices.size()
+		for i in indices.size():
+			batch.set_instance_transform(i, poses[indices[i]])
+			if batch.use_colors:
+				batch.set_instance_color(i, tints[indices[i]])
+		var group := MultiMeshInstance3D.new()
+		group.multimesh = batch
+		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(group)
