@@ -92,3 +92,25 @@ func _physics_process(delta: float) -> void:
 		_step_distance = 0.0
 	if position.y < -4:
 		reset()
+
+
+# Try the reticle first. A second, lower ray lets a thumb user approach a
+# waist-high crate without needing to tilt straight down. Both obey walls.
+func search_target() -> String:
+	var space := get_world_3d().direct_space_state
+	var eye := global_position + EYE
+	var forward: Vector3 = -camera.global_basis.z
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + forward * 2.85, 1, [get_rid()])
+	for angle in [0.0, .46, .9]:
+		if angle > 0 and camera.rotation.x > .27:
+			break
+		query.to = eye + forward.rotated(camera.global_basis.x, -angle) * 2.85
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var body: CollisionObject3D = hit.collider
+		var owner_id := body.shape_find_owner(hit.shape)
+		var part: Object = body.shape_owner_get_owner(owner_id)
+		if part.has_meta("cache"):
+			return str(body.get_parent().get_meta("lot")) + str(part.get_meta("cache"))
+	return ""

@@ -126,7 +126,8 @@ func _check_steps() -> void:
 		&"asphalt": Vector3(0, 0, 0),
 		&"concrete": Vector3(8, 0, 3),
 		&"gravel": Vector3(-4.75, 0, 0),
-		&"grass": Vector3(-7, 0, 0)
+		&"grass": Vector3(-7, 0, 0),
+		&"wood": Vector3(-17, 0, -45)
 	}
 	var hashes := {}
 	for surface in samples:
@@ -142,7 +143,139 @@ func _check_steps() -> void:
 		for clip in variants:
 			if not clip.data.is_empty():
 				hashes[hash(clip.data)] = true
-	_expect(hashes.size() == 12, "Distinct footstep audio for all four surfaces")
+	_expect(hashes.size() == 15, "Distinct footstep audio for all five surfaces")
+
+
+func _tap(pos: Vector2) -> void:
+	_touch(6, pos, true)
+	_touch(6, pos, false)
+
+
+func _check_district() -> void:
+	var land = game.district.landscape
+	_expect(land.active.size() == 25, "Only the 5 by 5 neighborhood is loaded")
+	var path := [Vector2(5.6, -22), Vector2(0, -36), Vector2(-7, -45), Vector2(-14.2, -45)]
+	for point in path:
+		if not await _walk_to(point):
+			_expect(false, "Walk past former roadblock and through front door")
+			return
+	_expect(true, "Walk past former roadblock and through front door")
+	for frame in 16:
+		await physics_frame
+	var target := Vector3(-13.16, .32, -42.72)
+	game.walker.camera.look_at(target)
+	game.walker.rotation.y = game.walker.camera.rotation.y
+	for frame in 3:
+		await physics_frame
+	var key := "-17,-45/Supply crate"
+	_expect(game._focused == key, "Aim at a supply crate in a streamed house")
+	_tap(game.hud.center("use"))
+	await process_frame
+	_expect(game.state == "pack" and game.pack.key == key, "Touch opens the selected container")
+	if game.state != "pack":
+		return
+	var offset: Vector2 = game.pack._offset()
+	var initial: Dictionary = game.run.opened[key].duplicate()
+	var stats: Vector3 = game.run.vitals
+	for i in 10:
+		await physics_frame
+	_expect(game.run.vitals == stats, "Backpack pauses needs")
+	_tap(offset + Vector2(660, 169))
+	_expect(game.run.opened[key].size() == initial.size() - 1, "Take one stack")
+	_tap(offset + game.pack.ALL.get_center())
+	_expect(
+		game.run.opened[key].is_empty() and game.run.bag == initial,
+		"Take all preserves item counts"
+	)
+	_tap(offset + game.pack.CLOSE.get_center())
+	_tap(game.hud.center("pack"))
+	_expect(game.state == "pack" and game.pack.key == "", "Backpack button opens district map")
+	game.run.vitals = Vector3(40, 40, 40)
+	var before: Vector3 = game.run.vitals
+	_tap(offset + Vector2(220, 201))
+	_expect(game.run.vitals != before and game.run.bag != initial, "Use one consumable by touch")
+	_tap(offset + game.pack.CHART.get_center() + Vector2(89.6, 44.8))
+	_expect(game.run.marker.is_equal_approx(Vector2(200, 100)), "Map pin uses district coordinates")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_expect(
+		game.state == "play" and game.hud.goal.is_equal_approx(Vector3(200, 0, 100)),
+		"Back returns to the pinned route"
+	)
+	var saved_pos: Vector3 = game.walker.position
+	var saved_bag: Dictionary = game.run.bag.duplicate()
+	var saved_vitals: Vector3 = game.run.vitals
+	game._back()
+	_click("SAVE GAME")
+	_expect(game.state == "play", "Save button returns to play")
+	await _dispose_scene()
+	game = MAIN.instantiate()
+	root.add_child(game)
+	await process_frame
+	_click("CONTINUE")
+	_expect(
+		(
+			game.walker.position.is_equal_approx(saved_pos)
+			and game.run.bag == saved_bag
+			and game.hud.completed == 3
+			and game.run.vitals.is_equal_approx(saved_vitals)
+			and game.run.marker.is_equal_approx(Vector2(200, 100))
+		),
+		"Recreate game from disk with position, inventory, vitals, panels and marker"
+	)
+	land = game.district.landscape
+	var old: Node = land.active[Vector2i(-1, -1)]
+	land.follow(Vector3(496, 0, 496), true)
+	_expect(
+		not old.is_inside_tree() and land.active.size() == 9,
+		"Far buildings unload and corner is bounded"
+	)
+	land.follow(saved_pos, true)
+	_expect(
+		land.active[Vector2i(-1, -1)] != old and game.run.search(key).is_empty(),
+		"Unloaded crate stays empty after reload"
+	)
+	game.walker.position = Vector3(-11.35, 0, -42.72)
+	game.walker.stop()
+	game.walker.camera.look_at(target)
+	for frame in 3:
+		await physics_frame
+	_expect(game.walker.search_target() == "", "No searching through walls")
+	game.walker.position = saved_pos
+	game.walker.stop()
+	var profile = game.Survivor.new()
+	var second = game.Survivor.new()
+	second.world_seed = profile.world_seed
+	_expect(profile.search(key) == second.search(key), "Deterministic loot per world and container")
+	profile.vitals = Vector3(90, 30, 35)
+	profile.advance(10, true)
+	_expect(
+		profile.vitals.y < 30 and profile.vitals.z < 35 and profile.vitals.x == 90,
+		"Food and water drain before health"
+	)
+	profile.vitals = Vector3(90, 0, 0)
+	profile.advance(10, false)
+	_expect(profile.vitals.x < 90, "Exhausted needs drain health")
+	profile.bag = {"water": 1, "beans": 1, "bandage": 1}
+	_expect(
+		(
+			profile.use("water")
+			and profile.use("beans")
+			and profile.use("bandage")
+			and profile.bag.is_empty()
+			and profile.vitals.x == 100
+			and not profile.use("water")
+		),
+		"Consume, heal and prevent double use"
+	)
+	_expect(profile.save() and profile.save(), "Rotating save and backup")
+	var damaged := FileAccess.open(profile.PATH, FileAccess.WRITE)
+	damaged.store_string("bad")
+	damaged.close()
+	_expect(
+		second.restore() and second.world_seed == profile.world_seed,
+		"Recover from interrupted save"
+	)
+	game._save_run()
 
 
 func _run() -> void:
@@ -167,6 +300,12 @@ func _run() -> void:
 	)
 	game._change("stats", true)
 	_click("EDIT TOUCH LAYOUT")
+	var pack_pos: Vector2 = game.hud.center("pack")
+	game.prefs.layout["pause"] = pack_pos / game.hud.size
+	_expect(
+		game.hud.center("pack").distance_to(pack_pos) > 85, "Pack avoids a moved legacy control"
+	)
+	game.prefs.layout.erase("pause")
 	var pause: Vector2 = game.hud.center("pause")
 	var delta := Vector2(-20, 112)
 	_touch(0, pause, true)
@@ -255,10 +394,16 @@ func _run() -> void:
 		_touch(2, game.hud.center("use"), true)
 		_touch(2, game.hud.center("use"), false)
 		_expect(game.hud.completed == i + 1, "Power panel %d" % (i + 1))
+	await _check_district()
 	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	_expect(game.state == "pause", "Android back opens pause")
 	_click("MAIN MENU")
-	_click("START GAME")
+	_click("CONTINUE")
+	_expect(game.hud.completed == 3 and game.state == "play", "Saved panels and continued run")
+	game._back()
+	_click("MAIN MENU")
+	_click("NEW GAME")
+	_click("REPLACE SAVE")
 	_expect(
 		game.hud.completed == 0 and game.walker.position == game.walker.SPAWN,
 		"Restart resets the test route"

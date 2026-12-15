@@ -11,7 +11,8 @@ func _measure() -> void:
 	var game = preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	game._change("quality", "HIGH")
-	game._command("start")
+	game.walker.reset()
+	game._show("play")
 	game.walker.set_physics_process(false)
 	var cam: Camera3D = game.walker.camera
 	game.walker.set_process(false)

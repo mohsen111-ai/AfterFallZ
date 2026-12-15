@@ -1,0 +1,108 @@
+## Exercise the complete grid, including roads on chunk seams and every entrance.
+extends SceneTree
+
+const MAIN = preload("res://main.tscn")
+const Atlas = preload("res://world/atlas.gd")
+
+var failed := false
+
+
+func _initialize() -> void:
+	call_deferred("_check")
+
+
+func _require(ok: bool, description: String) -> void:
+	if not ok:
+		failed = true
+		printerr("FAIL: ", description)
+
+
+func _check() -> void:
+	var game = MAIN.instantiate()
+	root.add_child(game)
+	var land = game.district.landscape
+	var visited := {}
+	var entries := 0
+	var camps := 0
+	var peak := 0
+	var peak_nodes := 0
+	var timings: Array[int] = []
+	land.follow(Vector3(-450, 0, -450), true)
+	for row in 10:
+		for col in 10:
+			var x := (9 - col) if row % 2 else col
+			var center := Vector3(x * 100 - 450, 0, row * 100 - 450)
+			for i in 5:
+				var start := Time.get_ticks_usec()
+				land.follow(center)
+				var elapsed := Time.get_ticks_usec() - start
+				if elapsed > 100:
+					timings.append(elapsed)
+				await process_frame
+			peak = maxi(peak, land.active.size())
+			peak_nodes = maxi(peak_nodes, get_node_count())
+			var key := Atlas.cell_at(center)
+			_require(land._queue.is_empty() and land.active.has(key), "Stream center %s" % key)
+			visited[key] = true
+			for site in land.active[key].get_children():
+				if not site.has_meta("lot"):
+					continue
+				# A house has a clear opening up the center. The tents are props.
+				var base: Vector3 = site.global_position
+				var forward: Vector3 = site.global_basis.z
+				var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+				var ray := PhysicsRayQueryParameters3D.create(
+					base + forward * 7.8 + Vector3.UP,
+					base + forward * 3.4 + Vector3.UP,
+					1,
+					[game.walker.get_rid()]
+				)
+				_require(
+					space.intersect_ray(ray).is_empty(), "Open path at " + site.get_meta("lot")
+				)
+				var body: StaticBody3D = site.get_child(0)
+				var containers := {}
+				for shape in body.get_children():
+					if shape.has_meta("cache"):
+						var name: String = shape.get_meta("cache")
+						_require(
+							not containers.has(name),
+							"Distinct cache keys at " + site.get_meta("lot")
+						)
+						containers[name] = true
+				if containers.has("Camp trunk"):
+					camps += 1
+				else:
+					_require(
+						containers.has("Refrigerator") and containers.size() == 5,
+						"Five usable containers at " + site.get_meta("lot")
+					)
+					entries += 1
+	_require(visited.size() == 100 and peak <= 25, "District coverage and memory bounds")
+	_require(entries == 36 and camps == 8, "All authored sites present exactly once")
+	land.follow(Vector3(1, 0, 1), true)
+	var original = land.active.duplicate()
+	for i in [-3, 2, -2, 4, -5]:
+		land.follow(Vector3(i, 0, -i))
+	_require(land.active == original, "Steering across highway center does not churn chunks")
+	print(
+		(
+			"District sweep: %d cells, %d buildings, %d camps, %d cells and %d nodes at peak"
+			% [visited.size(), entries, camps, peak, peak_nodes]
+		)
+	)
+	timings.sort()
+	if timings.size() > 0:
+		print(
+			(
+				"Streaming time in microseconds, p50/p95/max: %d/%d/%d"
+				% [timings[timings.size() >> 1], timings[floori(timings.size() * .95)], timings[-1]]
+			)
+		)
+	game.queue_free()
+	await process_frame
+	OS.delay_msec(120)
+	await process_frame
+	if not failed:
+		print("District sweep complete")
+	quit(1 if failed else 0)

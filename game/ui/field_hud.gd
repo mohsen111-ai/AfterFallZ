@@ -6,15 +6,22 @@ const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
 const INK := Color("0b151ad9")
 const WHITE := Color("fff8e8")
 const AMBER := Color("ffc170")
-const RADII := {"move": 91.0, "jump": 49.0, "use": 51.0, "pause": 33.0}
+const RADII := {"move": 91.0, "jump": 49.0, "use": 51.0, "pause": 33.0, "pack": 39.0}
 
 const Walker = preload("res://player/walker.gd")
+const Survivor = preload("res://player/survivor.gd")
 var walker: Walker
 var prefs: Dictionary
 var editing := false
+var run: Survivor
 var completed := 0
+var objective := ""
+var heading := ""
+var prompt := ""
+var notice := ""
 var goal := Vector3.ZERO
 var reachable := false
+var _last_vitals := Vector3.ZERO
 var _owners := {}
 var _last_view := Transform3D.IDENTITY
 var _last_count := -1
@@ -41,10 +48,32 @@ func center(key: String) -> Vector2:
 		"move": Vector2(172, size.y - 166),
 		"jump": size - Vector2(114, 112),
 		"use": size - Vector2(268, 202),
-		"pause": Vector2(size.x - 81, 64)
+		"pause": Vector2(size.x - 81, 64),
+		"pack": Vector2(size.x - 82, 273)
 	}
 	var edge := Vector2.ONE * (_radius(key) + 17)
 	var pos: Vector2 = prefs.layout[key] * size if prefs.layout.has(key) else base[key]
+	# Existing previews saved four controls. Avoid placing the new pack
+	# underneath one a player already moved.
+	if key == "pack" and not prefs.layout.has(key) and not prefs.layout.is_empty():
+		for candidate in [
+			pos,
+			Vector2(size.x - 206, 134),
+			Vector2(size.x - 342, 134),
+			Vector2(size.x - 467, 134),
+			Vector2(size.x - 602, 134)
+		]:
+			var free_space := true
+			for other in RADII:
+				if (
+					other != "pack"
+					and center(other).distance_to(candidate) < _radius(other) + _radius(key) + 10
+				):
+					free_space = false
+					break
+			if free_space:
+				pos = candidate
+				break
 	return pos.clamp(edge, size - edge)
 
 
@@ -78,8 +107,9 @@ func _press(id: int, p: Vector2) -> void:
 		if editing:
 			return
 		match key:
-			"pause":
-				action.emit("pause")
+			"pause", "pack":
+				action.emit(key)
+				get_viewport().set_input_as_handled()
 			"jump":
 				walker.jump_requested = true
 			"use":
@@ -147,6 +177,9 @@ func _input(event: InputEvent) -> void:
 			action.emit("use")
 	elif event is InputEventKey and event.pressed and not event.echo and not editing:
 		match event.physical_keycode:
+			KEY_TAB, KEY_I, KEY_M:
+				action.emit("pack")
+				get_viewport().set_input_as_handled()
 			KEY_SPACE:
 				walker.jump_requested = true
 			KEY_E:
@@ -202,8 +235,10 @@ func _process(_delta: float) -> void:
 	if (
 		_last_count != completed
 		or reachable != _last_reachable
-		or (completed < 3 and _last_view != walker.camera.global_transform)
+		or (goal.is_finite() and _last_view != walker.camera.global_transform)
+		or _last_vitals != run.vitals.ceil()
 	):
+		_last_vitals = run.vitals.ceil()
 		_last_view = walker.camera.global_transform
 		_last_count = completed
 		_last_reachable = reachable
@@ -241,7 +276,7 @@ func _draw() -> void:
 
 func _button(key: String, p: Vector2, radius: float) -> void:
 	var opacity: float = 1.0 if editing else prefs.opacity
-	var color := Color(AMBER if key == "use" and reachable else WHITE, opacity)
+	var color := Color(AMBER if key == "use" and (reachable or prompt != "") else WHITE, opacity)
 	var alpha := .84 if key in _owners.values() else .45
 	draw_circle(p, radius, Color(INK, alpha * opacity), true, -1, true)
 	draw_circle(p, radius, color, false, 2.35, true)
@@ -260,7 +295,23 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 		"jump":
 			_chevron(p - Vector2(0, radius * .15), radius * .34, color)
 			draw_line(p - Vector2(0, radius * .28), p + Vector2(0, radius * .36), color, 4, true)
+		"pack":
+			draw_rect(
+				Rect2(p + Vector2(-.38, -.36) * radius, Vector2(.76, .86) * radius),
+				color,
+				false,
+				3,
+				true
+			)
+			draw_arc(p + Vector2.UP * radius * .35, radius * .22, PI, TAU, 15, color, 3, true)
+			draw_line(p + Vector2(-.29, .1) * radius, p + Vector2(.29, .1) * radius, color, 3, true)
 		"use":
+			if prompt != "":
+				draw_circle(p - Vector2.ONE * radius * .1, radius * .29, color, false, 4, true)
+				draw_line(
+					p + Vector2.ONE * radius * .11, p + Vector2.ONE * radius * .41, color, 5, true
+				)
+				return
 			draw_arc(p, radius * .39, -1.04, 4.18, 35, color, 4, true)
 			draw_line(p, p - Vector2(0, radius * .51), color, 4, true)
 		"pause":
@@ -281,16 +332,28 @@ func _chevron(p: Vector2, w: float, color: Color) -> void:
 
 func _objective() -> void:
 	var panel := Vector2(48, 32)
-	draw_rect(Rect2(panel, Vector2(278, 77)), INK)
-	draw_rect(Rect2(panel, Vector2(4, 77)), AMBER)
-	_text(panel + Vector2(19, 30), "MERCY PASS    /    %d OF 3" % completed, 20, AMBER)
-	_text(
-		panel + Vector2(19, 60), "Restore tower power" if completed < 3 else "Signal restored", 26
-	)
+	draw_rect(Rect2(panel, Vector2(314, 118)), INK)
+	draw_rect(Rect2(panel, Vector2(4, 118)), AMBER)
+	_text(panel + Vector2(18, 29), heading, 19, AMBER)
+	_text(panel + Vector2(18, 58), objective, 25)
+	var tones := [Color("eb7259"), Color("e8b16d"), Color("83c7cf")]
+	for i in 3:
+		var at := panel + Vector2(18 + 96 * i, 89)
+		var value := ceili(run.vitals[i])
+		var color: Color = Color("ff6945") if value < 16 else tones[i]
+		_text(at, Survivor.LABELS[i] + "  %d" % value, 18, color)
+		draw_rect(Rect2(at + Vector2(0, 8), Vector2(83, 4)), Color("526064"))
+		draw_rect(Rect2(at + Vector2(0, 8), Vector2(value * .83, 4)), color)
 	if prefs.stats and not _stats.is_empty():
-		draw_rect(Rect2(48, 117, 459, 38), INK)
-		_text(Vector2(60, 144), _stats, 20)
-	if completed == 3:
+		draw_rect(Rect2(48, 158, 459, 38), INK)
+		_text(Vector2(60, 185), _stats, 20)
+	if notice != "" or prompt != "":
+		var info := notice if notice != "" else prompt
+		var width := FONT.get_string_size(info, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+		var center_at := size * .5 + Vector2(0, 87)
+		draw_rect(Rect2(center_at - Vector2(width * .5 + 16, 32), Vector2(width + 32, 47)), INK)
+		_text(center_at - Vector2(width * .5, 0), info, 25, AMBER)
+	if not goal.is_finite() or prompt != "":
 		return
 	var cam: Camera3D = walker.camera
 	var target := goal + Vector3.UP * 2.4
@@ -298,7 +361,18 @@ func _objective() -> void:
 	if cam.is_position_behind(target):
 		var right := cam.global_basis.x.dot(target - cam.global_position) > 0
 		point = Vector2(size.x if right else 0.0, size.y * .47)
-	point = point.clamp(Vector2(55, 130), size - Vector2(55, 160))
+	point = point.clamp(Vector2(75, 130), size - Vector2(75, 160))
+	if _touch_enabled():
+		var pack_at := center("pack")
+		var overlap := point - Vector2(0, 24) - pack_at
+		if absf(overlap.x) < _radius("pack") + 55 and absf(overlap.y) < _radius("pack") + 36:
+			point.x = (
+				pack_at.x - (_radius("pack") + 65)
+				if pack_at.x > size.x * .5
+				else pack_at.x + _radius("pack") + 65
+			)
+	if point.x < 514 and point.y < 263:
+		point.y = 263
 	var caption := "%d m" % ceili(walker.position.distance_to(goal))
 	if reachable:
 		caption = "TAP POWER" if _touch_enabled() else "[E]  POWER ON"

@@ -38,7 +38,7 @@ func _draw() -> void:
 	draw_colored_polygon(edge, fill)
 	draw_polyline(edge, WHITE if active else Color(WHITE, .28), 1.5, true)
 	var left := 24.0
-	if caption in ["START GAME", "RESUME"]:
+	if caption in ["START GAME", "RESUME", "CONTINUE"]:
 		draw_colored_polygon(
 			PackedVector2Array([Vector2(26, h * .34), Vector2(26, h * .66), Vector2(44, h * .5)]),
 			WHITE

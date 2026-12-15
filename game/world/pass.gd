@@ -2,6 +2,7 @@
 extends Node3D
 
 const Geometry = preload("res://world/geometry.gd")
+const Atlas = preload("res://world/atlas.gd")
 const Landscape = preload("res://world/landscape.gd")
 const SIGN_FONT = preload("res://fonts/Anton-Regular.ttf")
 const SKY = preload("res://world/evening.gdshader")
@@ -13,6 +14,7 @@ const WOOD := Color("886048")
 const GLOW := Color("ffd48a")
 const PANELS := [Vector3(5.5, 0, 2.8), Vector3(14, 0, -11.19), Vector3(9, 0, -23.9)]
 
+var landscape := Landscape.new()
 var sunlight := DirectionalLight3D.new()
 var props := Geometry.new()
 var luminous := Geometry.new()
@@ -24,12 +26,13 @@ var beacon: MeshInstance3D
 func _ready() -> void:
 	_light()
 	add_child(solids)
-	add_child(Landscape.new())
-	_collider(Vector3(0, -.5, 0), Vector3(100, 1, 100))
+	add_child(landscape)
+	_collider(Vector3(0, -.5, 0), Vector3(1000, 1, 1000))
 	_station()
 	_water_tower()
 	_pickup(Vector3(8, 0, 6.7), -1.07)
 	_pickup(Vector3(-6.6, 0, -15), .58)
+	_approach()
 	_edge()
 	for i in PANELS.size():
 		_panel(PANELS[i], i + 1)
@@ -236,25 +239,22 @@ func _pickup(origin: Vector3, yaw: float) -> void:
 	_collider(origin + Vector3.UP * 1.54, Vector3(2.03, .96, 2), yaw)
 
 
+func _approach() -> void:
+	# An old municipal sign marks the north road into town.
+	var center := Vector3(6.85, 1.96, -35.8)
+	for x in [-1.16, 1.16]:
+		_solid(center + Vector3(x, -.81, 0), Vector3(.11, 2.48, .11), STEEL)
+	props.box(center, Vector3(3.64, 1.36, .14), IVORY)
+	props.box(center + Vector3.BACK * .073, Vector3(3.55, 1.27, .025), Color("284c49"))
+	_sign("ALDER CREEK", center + Vector3(0, .12, .103), .4, IVORY)
+	_sign("CITY LIMITS", center + Vector3(0, -.34, .103), .16, IVORY)
+
+
 func _edge() -> void:
-	for z in [-31, 21]:
-		for x in range(-10, 25, 3):
-			_solid(Vector3(x, .57, z), Vector3(2.96, 1.14, .61), Color("958a77"))
-			for j in [-1, 0, 1]:
-				props.box(
-					Vector3(x + j * .96, .65, z),
-					Vector3(.38, .55, .62),
-					RED,
-					Basis(Vector3.BACK, -.42)
-				)
-		_collider(Vector3(7, 2, z), Vector3(37, 4, .6))
-	for x in [-10, 24]:
-		_collider(Vector3(x, 2, -5), Vector3(.3, 4, 54))
-		for z in range(-31, 22, 3):
-			props.box(Vector3(x, 1, z), Vector3(.22, 2, .22), WOOD)
-		for h in [.5, 1.1, 1.61]:
-			props.box(Vector3(x, h, -5), Vector3(.18, .15, 52), WOOD)
-	for i in range(-2, 2):
+	for side in [-1, 1]:
+		_collider(Vector3(500.25 * side, 3, 0), Vector3(.5, 6, 1001))
+		_collider(Vector3(0, 3, 500.25 * side), Vector3(1001, 6, .5))
+	for i in range(-5, 5):
 		_collider(Vector3(-5.6, 3, i * 14 + 3), Vector3(.3, 6, .3))
 
 

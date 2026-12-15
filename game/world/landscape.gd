@@ -1,46 +1,271 @@
-## Seeded scenery for the small Phase 1 movement course.
+## The thin ground plane and road graph are permanent. Everything from
+## individual plants to furnished buildings belongs to a streamed cell.
 extends Node3D
 
 const Geometry = preload("res://world/geometry.gd")
-# Contact zones and the meshes use the same dimensions.
-const ASPHALT_HALF_WIDTH := 4.25
-const SHOULDER_EDGE := 5.25
-const FORECOURT := Rect2(4.25, -19.5, 17.5, 31)
-const PLAY_AREA := Rect2(-10, -31, 34, 52)
+const Atlas = preload("res://world/atlas.gd")
+const Shelter = preload("res://world/shelter.gd")
+const RADIUS := 2
+const GRASS := [Color("95874e"), Color("727544"), Color("796c3d")]
+const PINES := [Color("30463d"), Color("43533b"), Color("33433e")]
 
 var rng := RandomNumberGenerator.new()
 var ground := Geometry.new()
+var active := {}
+var _queue: Array[Vector2i] = []
+var _designs: Array[Node] = []
+var _meshes: Dictionary = {}
+var _last := Vector2i(10000, 10000)
+var _horizon := Node3D.new()
+var _trunk := CylinderShape3D.new()
 
 
 func _ready() -> void:
 	rng.seed = 4601
+	_trunk.radius = .22
+	_trunk.height = 3.4
 	_road()
-	_ridges()
 	_utility_lines()
-	_woodland()
-	_grass()
 	ground.bake(self, true, false)
+	ground = Geometry.new()
+	add_child(_horizon)
+	_ridges()
+	ground.bake(_horizon, true, false)
+	ground = null
+	for i in 7:
+		var design := Shelter.new()
+		design.build(i)
+		_designs.append(design)
+	_prepare_foliage()
+	follow(Vector3.ZERO, true)
 
 
-static func surface_at(foot: Vector3) -> StringName:
-	var x := absf(foot.x)
-	if x <= ASPHALT_HALF_WIDTH:
-		return &"asphalt"
-	if FORECOURT.has_point(Vector2(foot.x, foot.z)):
-		return &"concrete"
-	if x <= SHOULDER_EDGE:
-		return &"gravel"
-	return &"grass"
+func _exit_tree() -> void:
+	for design in _designs:
+		design.free()
+	_designs.clear()
+
+
+func follow(p: Vector3, immediate := false) -> void:
+	_horizon.position = Vector3(p.x, 0, p.z)
+	var current := Atlas.cell_at(p)
+	# A road runs along a cell boundary. Keep a margin to avoid repeatedly
+	# loading the outer ring on every small change in steering.
+	if not immediate:
+		var from_center := Vector2(p.x, p.z) - (Vector2(_last) + Vector2(.5, .5)) * Atlas.CELL
+		if absf(from_center.x) < 62:
+			current.x = _last.x
+		if absf(from_center.y) < 62:
+			current.y = _last.y
+	if current != _last:
+		_last = current
+		_queue.clear()
+		var keep := {}
+		for x in range(-RADIUS, RADIUS + 1):
+			for z in range(-RADIUS, RADIUS + 1):
+				var key := current + Vector2i(x, z)
+				if not Rect2i(-5, -5, 10, 10).has_point(key):
+					continue
+				keep[key] = true
+				if not active.has(key):
+					_queue.append(key)
+		for key in active.keys():
+			if not keep.has(key):
+				var cell: Node3D = active[key]
+				remove_child(cell)
+				cell.queue_free()
+				active.erase(key)
+		_queue.sort_custom(
+			func(a, b): return a.distance_squared_to(current) < b.distance_squared_to(current)
+		)
+	# Fast travel and loading a saved run prepare the full neighborhood before play.
+	# During normal movement the new outer ring streams in over several frames.
+	while not _queue.is_empty():
+		var key: Vector2i = _queue.pop_front()
+		_fill(key)
+		if not immediate:
+			break
+
+
+func _fill(key: Vector2i) -> void:
+	var cell := Node3D.new()
+	var start := Vector2(key) * Atlas.CELL
+	cell.name = "Cell_%d_%d" % [key.x, key.y]
+	cell.position = Vector3(start.x, 0, start.y)
+	active[key] = cell
+	var blocks := StaticBody3D.new()
+	cell.add_child(blocks)
+	var clearings: Array[Vector2] = []
+	for lot in Atlas.LOTS:
+		var spot := Vector3(lot[0], 0, lot[1])
+		var local := Vector2(spot.x, spot.z) - start
+		if Rect2(-13, -13, 126, 126).has_point(local):
+			clearings.append(local)
+		if Atlas.cell_at(spot) != key:
+			continue
+		var home: Node3D = _designs[lot[3]].duplicate()
+		home.position = spot - cell.position
+		home.rotation.y = lot[2] * PI / 2
+		home.set_meta("lot", "%d,%d/" % [lot[0], lot[1]])
+		cell.add_child(home)
+	rng.seed = hash(Vector3i(key.x, 4601, key.y))
+	var trees: Array[Transform3D] = []
+	var tints := PackedColorArray()
+	var accents: Array[Transform3D] = []
+	var brush: Array[Transform3D] = []
+	var rocks: Array[Transform3D] = []
+	var rock_name := "rock_largeA" if rng.randf() < .5 else "stump_old"
+	var species := "tree_oak_dark" if rng.randf() < .55 else "tree_detailed_fall"
+	for i in 131:
+		var local := Vector2(rng.randf(), rng.randf()) * Atlas.CELL
+		if _reserved(start, local, clearings, 2.73):
+			continue
+		var pose := Transform3D(
+			Basis(Vector3.UP, rng.randf_range(0, TAU)), Vector3(local.x, 0, local.y)
+		)
+		if i < 8:
+			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(4, 7))
+			accents.append(pose)
+		elif i < 16:
+			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(1.35, 2.63))
+			rocks.append(pose)
+			continue
+		elif i < 36:
+			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(1.61, 3.8))
+			brush.append(pose)
+			continue
+		else:
+			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(.62, 1.58))
+			trees.append(pose)
+			tints.append(PINES[i % 3] / Color("43533e"))
+		# One physics body owns the whole grove, without a node per tree.
+		var id := blocks.create_shape_owner(blocks)
+		blocks.shape_owner_add_shape(id, _trunk)
+		blocks.shape_owner_set_transform(
+			id, Transform3D(Basis.IDENTITY, pose.origin + Vector3.UP * 1.7)
+		)
+	_batch(cell, "pine", trees, 218, tints)
+	_batch(cell, species, accents, 207)
+	_batch(cell, "plant_bushDetailed", brush, 117)
+	_batch(cell, rock_name, rocks, 120)
+	_grass(cell, start, clearings)
+	_boundary(cell, key)
+	add_child(cell)
+
+
+func _reserved(start: Vector2, local: Vector2, sites: Array[Vector2], margin: float) -> bool:
+	var point := start + local
+	if Atlas.road_distance(point) < 5.12 + margin or Atlas.PAD.grow(margin).has_point(point):
+		return true
+	if margin > 2 and Atlas.STOP.has_point(point):
+		return true
+	if point.distance_squared_to(Vector2(-6.6, -15)) < 11:
+		return true
+	for site in sites:
+		var d: Vector2 = (site - local).abs()
+		if maxf(d.x, d.y) < 5.2 + margin * 2:
+			return true
+	return false
+
+
+func _prepare_foliage() -> void:
+	var tuft := Geometry.new()
+	# Bake five tufts into each patch. A single transform places all 35 blades.
+	for k in 5:
+		var center := Vector3(rng.randf_range(-1.35, 1.35), 0, rng.randf_range(-1.35, 1.35))
+		for i in 7:
+			var root := Vector3(rng.randf_range(-.34, .34), -.023, rng.randf_range(-.34, .34))
+			var edge := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2) * .049
+			tuft.tri(
+				center + root - edge,
+				center + root + edge,
+				center + root * 1.48 + Vector3.UP * rng.randf_range(.2, .7),
+				Color.WHITE.darkened(rng.randf() * .34)
+			)
+	_meshes["grass"] = tuft.mesh(true, true)
+	_meshes["pine"] = _pine(Color("43533e"))
+	for key in [
+		"tree_oak_dark", "tree_detailed_fall", "plant_bushDetailed", "rock_largeA", "stump_old"
+	]:
+		var mesh: Mesh = Geometry.model(key)
+		var material: StandardMaterial3D = _meshes.pine.surface_get_material(0).duplicate()
+		material.albedo_color = Color("ac955f") if key == "tree_detailed_fall" else Color("899766")
+		if key in ["rock_largeA", "stump_old"]:
+			material.albedo_color = Color("ada997")
+		mesh.surface_set_material(0, material)
+		_meshes[key] = mesh
+	for mesh in _meshes.values():
+		var material: StandardMaterial3D = mesh.surface_get_material(0)
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		material.disable_receive_shadows = true
+
+
+func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2]) -> void:
+	for patch in 4:
+		var poses: Array[Transform3D] = []
+		var colors := PackedColorArray()
+		var base := Vector2(patch % 2, patch >> 1) * 50
+		for i in 96:
+			var local := base + Vector2(rng.randf(), rng.randf()) * 50
+			if _reserved(start, local, sites, 1.18):
+				continue
+			var point := Vector3(local.x, 0, local.y)
+			var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.47, 1.21))
+			poses.append(Transform3D(basis, point))
+			colors.append(GRASS[i % 3])
+		_batch(cell, "grass", poses, 61, colors)
+
+
+func _batch(
+	parent: Node, key: String, poses: Array[Transform3D], reach: float, tints := PackedColorArray()
+) -> void:
+	if poses.is_empty():
+		return
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = _meshes[key]
+	batch.use_colors = not tints.is_empty()
+	batch.instance_count = poses.size()
+	for i in poses.size():
+		batch.set_instance_transform(i, poses[i])
+		if batch.use_colors:
+			batch.set_instance_color(i, tints[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = reach
+	parent.add_child(node)
+
+
+func _boundary(cell: Node3D, key: Vector2i) -> void:
+	for dir in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if Rect2i(-5, -5, 10, 10).has_point(key + dir):
+			continue
+		var fence := Geometry.new()
+		var along := Vector3(-dir.y, 0, dir.x)
+		var normal := Vector3(dir.x, 0, dir.y)
+		var p := Vector3(50, 0, 50) + normal * 49.93
+		for i in range(-50, 51, 4):
+			fence.box(p + along * i + Vector3.UP, Vector3(.23, 2, .23), Color("574334"))
+		for y in [.56, 1.34, 1.85]:
+			fence.box(
+				p + Vector3.UP * y,
+				along.abs() * 100 + normal.abs() * .18 + Vector3.UP * .22,
+				Color("85674c")
+			)
+		fence.bake(cell, true, true, 180)
 
 
 func _road() -> void:
-	ground.box(Vector3(0, -0.12, 0), Vector3(420, 0.21, 420), Color("716348"))
-	ground.box(Vector3(0, -0.05, 0), Vector3(SHOULDER_EDGE * 2, 0.085, 220), Color("8c8067"))
-	ground.box(Vector3(0, -0.05, 0), Vector3(ASPHALT_HALF_WIDTH * 2, 0.1, 220), Color("47484a"))
-	var pad := FORECOURT.get_center()
+	ground.box(Vector3(0, -.12, 0), Vector3(1200, .21, 1200), Color("756548"))
+	for x in Atlas.HIGHWAYS:
+		_strip(Vector3(x, 0, 0), false)
+	for z in Atlas.STREETS:
+		_strip(Vector3(0, 0, z), true)
+	var pad := Atlas.PAD.get_center()
 	ground.box(
-		Vector3(pad.x, -0.05, pad.y),
-		Vector3(FORECOURT.size.x, .1, FORECOURT.size.y),
+		Vector3(pad.x, -.05, pad.y),
+		Vector3(Atlas.PAD.size.x, .1, Atlas.PAD.size.y),
 		Color("807768")
 	)
 	for side in [-1, 1]:
@@ -48,13 +273,20 @@ func _road() -> void:
 			var x: float = side * line.x
 			var w: float = line.y * .5
 			var shade := Color("bbb39d") if line.x > 1 else Color("d39938")
-			ground.quad(
-				Vector3(x - w, .004, -100),
-				Vector3(x + w, .004, -100),
-				Vector3(x + w, .004, 100),
-				Vector3(x - w, .004, 100),
-				shade
-			)
+			for ends in [
+				Vector2(-500, -355),
+				Vector2(-345, -105),
+				Vector2(-95, 170),
+				Vector2(180, 395),
+				Vector2(405, 500)
+			]:
+				ground.quad(
+					Vector3(x - w, .004, ends.x),
+					Vector3(x + w, .004, ends.x),
+					Vector3(x + w, .004, ends.y),
+					Vector3(x - w, .004, ends.y),
+					shade
+				)
 	# Chipped paint, old tar repairs and loose roadside stone.
 	for i in 750:
 		var x := rng.randf_range(-4.2, 4.2)
@@ -88,11 +320,28 @@ func _road() -> void:
 			offset = next
 
 
+func _strip(center: Vector3, east: bool) -> void:
+	var basis := Basis(Vector3.UP, PI / 2 if east else 0)
+	var height := .002 if east else 0.0
+	ground.box(
+		center + Vector3.UP * (-.05 + height), Vector3(10.5, .085, 1000), Color("8c8067"), basis
+	)
+	ground.box(
+		center + Vector3.UP * (-.05 + height), Vector3(8.5, .1, 1000), Color("47484a"), basis
+	)
+	if east or center.x != 0:
+		for i in range(-495, 500, 10):
+			var p := center + basis.z * i
+			if east and abs(p.x - round(p.x / 300) * 300) < 7:
+				continue
+			ground.box(p + Vector3.UP * .004, Vector3(.13, .002, 4.68), Color("ccaa60"), basis)
+
+
 func _ridges() -> void:
 	for layer in 3:
 		var count := 100
 		var points: Array[Vector3] = []
-		var radius := 80.0 + layer * 46.0
+		var radius := 205.0 + layer * 32.0
 		for i in count:
 			var a := TAU * i / count
 			var elevation := (
@@ -105,8 +354,8 @@ func _ridges() -> void:
 		for i in count:
 			var a := points[i]
 			var b := points[(i + 1) % count]
-			var c := Vector3(a.x * .74, -2, a.z * .74)
-			var d := Vector3(b.x * .74, -2, b.z * .74)
+			var c := Vector3(a.x * .94, -2, a.z * .94)
+			var d := Vector3(b.x * .94, -2, b.z * .94)
 			var stone := Color("354349").lightened(.055 * layer)
 			ground.tri(a, b, c, stone.lightened(rng.randf_range(0, .06)))
 			ground.tri(c, b, d, stone.darkened(.06))
@@ -130,9 +379,7 @@ func _utility_lines() -> void:
 	props.bake(self)
 
 
-# Distant pines never come within 12 m of the fenced course. Their silhouette
-# stays fixed as the camera moves, with no visible LOD switch.
-func _distant_pine(leaves: Color) -> Mesh:
+func _pine(leaves: Color) -> Mesh:
 	var pine := Geometry.new()
 	pine.beam(Vector3.ZERO, Vector3.UP * 3, .2, Color("48342b"), .14, 4)
 	for i in 5:
@@ -149,110 +396,14 @@ func _distant_pine(leaves: Color) -> Mesh:
 			else:
 				rim_b = rim_b * .8 + Vector3.UP * .31
 			pine.tri(top, center + rim_a, center + rim_b, leaves.lightened(i * .034))
-	return pine.mesh()
-
-
-func _woodland() -> void:
-	var far: Array[Transform3D] = []
-	var tints := PackedColorArray()
-	for kind in 3:
-		var pine := Geometry.new()
-		var leaves := [Color("2d4840"), Color("48553b"), Color("304138")][kind] as Color
-		pine.beam(Vector3.ZERO, Vector3.UP * 9.0, .21, Color("48342b"), .046)
-		for level in 8:
-			var base := 1.6 + level * .98
-			var radius := (8.8 - level) * .30
-			var tip := Vector3(0, base + 2.4 - level * .09, 0)
-			var rim: Array[Vector3] = []
-			for j in 16:
-				var a := j * TAU / 16 + level * .35
-				var r: float = radius * rng.randf_range(.86, 1.1) * (1 if j % 2 else .68)
-				rim.append(
-					Vector3(
-						r * cos(a),
-						base + (.38 if j % 2 == 0 else rng.randf_range(-.3, .08)),
-						r * sin(a)
-					)
-				)
-			for j in 16:
-				var col := leaves.lightened(.019 * level).darkened(rng.randf_range(.05, .34))
-				pine.tri(tip, rim[j], rim[(j + 1) % 16], col)
-				pine.tri(Vector3(0, base + .32, 0), rim[(j + 1) % 16], rim[j], leaves.darkened(.37))
-		var near: Array[Transform3D] = []
-		for i in 260:
-			var x := rng.randf_range(-75, 75)
-			var z := rng.randf_range(-79, 75)
-			if absf(x) < 6.5 or (x > -10 and x < 26 and z > -34 and z < 25):
-				continue
-			var height := rng.randf_range(.48, 1.64)
-			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled(Vector3.ONE * height)
-			var pose := Transform3D(basis, Vector3(x, 0, z))
-			if PLAY_AREA.grow(12).has_point(Vector2(x, z)):
-				near.append(pose)
-			else:
-				far.append(pose)
-				tints.append(leaves / Color("485540"))
-		_group_by_cell(pine.mesh(), near, 36.0)
-	_group_by_cell(_distant_pine(Color("485540")), far, 39.0, tints)
-
-
-func _grass() -> void:
-	var tuft := Geometry.new()
-	var poses: Array[Transform3D] = []
-	var tints := PackedColorArray()
-	for i in 10:
-		var blade := Vector3(rng.randf_range(-.23, .23), -.02, rng.randf_range(-.23, .23))
-		var edge := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2) * .035
-		tuft.tri(
-			blade - edge,
-			blade + edge,
-			blade * 1.65 + Vector3.UP * rng.randf_range(.22, .7),
-			Color.WHITE.darkened(rng.randf() * .38)
+	# A subdued, irregular contact patch remains visible on Low.
+	for i in 7:
+		var a := TAU * i / 7.0
+		var b := TAU * (i + 1) / 7.0
+		pine.tri(
+			Vector3.ZERO,
+			Vector3(cos(a) * 1.18, 0, sin(a) * .81),
+			Vector3(cos(b) * 1.18, 0, sin(b) * .81),
+			Color("4a412d")
 		)
-	var tones := [Color("a99453"), Color("777e45"), Color("7f713f")]
-	for i in 4500:
-		var x := rng.randf_range(-23, 30)
-		var z := rng.randf_range(-36, 31)
-		var surface := surface_at(Vector3(x, 0, z))
-		if (
-			surface == &"asphalt"
-			or (surface == &"concrete" and i % 32)
-			or (surface == &"gravel" and i % 7)
-		):
-			continue
-		var scale_factor := rng.randf_range(.3, 1.5)
-		var basis := Basis(Vector3.UP, i * .35).scaled(Vector3.ONE * scale_factor)
-		poses.append(Transform3D(basis, Vector3(x, 0, z)))
-		tints.append(tones[i % 3])
-	_group_by_cell(tuft.mesh(true, true), poses, 24.0, tints)
-
-
-# A MultiMesh is culled as one bounding box. Each cell contains a subset of
-# instances, with one draw per visible cell regardless of the number of tints.
-func _group_by_cell(
-	surface: Mesh, poses: Array[Transform3D], span: float, tints := PackedColorArray()
-) -> void:
-	var material: StandardMaterial3D = surface.surface_get_material(0)
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	material.disable_receive_shadows = true
-	var groups := {}
-	for i in poses.size():
-		var p := poses[i].origin
-		var cell := Vector2i(floori(p.x / span), floori(p.z / span))
-		if not groups.has(cell):
-			groups[cell] = []
-		groups[cell].append(i)
-	for indices in groups.values():
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = surface
-		batch.use_colors = not tints.is_empty()
-		batch.instance_count = indices.size()
-		for i in indices.size():
-			batch.set_instance_transform(i, poses[indices[i]])
-			if batch.use_colors:
-				batch.set_instance_color(i, tints[indices[i]])
-		var group := MultiMeshInstance3D.new()
-		group.multimesh = batch
-		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(group)
+	return pine.mesh()

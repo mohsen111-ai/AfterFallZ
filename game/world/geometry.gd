@@ -1,6 +1,8 @@
 ## Batches flat-shaded geometry into a single surface for each static group.
 extends RefCounted
 
+const KIT: MeshLibrary = preload("res://art/kenney.res")
+
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
@@ -68,9 +70,26 @@ func mesh(lit := true, double_sided := false) -> ArrayMesh:
 	return surface
 
 
-func bake(parent: Node3D, lit := true, shadows := true) -> void:
+func bake(parent: Node3D, lit := true, shadows := true, distance := 0.0) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh(lit)
+	node.visibility_range_end = distance
 	if not shadows:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
+
+
+# Static props share the same vertex-color surface as the building interior.
+static func model(key: String) -> Mesh:
+	return KIT.get_item_mesh(KIT.find_item_by_name(key))
+
+
+func stamp(key: String, foot: Vector3, scale_factor: float, yaw := 0.0) -> Vector3:
+	var source := model(key)
+	var arrays := source.surface_get_arrays(0)
+	var turn := Basis(Vector3.UP, yaw)
+	var pose := Transform3D(turn.scaled(Vector3.ONE * scale_factor), foot)
+	_vertices.append_array(pose * arrays[Mesh.ARRAY_VERTEX])
+	_normals.append_array(Transform3D(turn, Vector3.ZERO) * arrays[Mesh.ARRAY_NORMAL])
+	_colors.append_array(arrays[Mesh.ARRAY_COLOR])
+	return source.get_aabb().size * scale_factor

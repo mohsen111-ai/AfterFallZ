@@ -11,6 +11,7 @@ const WHITE := Color("f5f1df")
 const FADED := Color("bac4bf")
 const RED := Color("ef6038")
 
+var can_resume := false
 var mode := ""
 var prefs: Dictionary
 var _shade: GradientTexture2D
@@ -32,7 +33,7 @@ func _ready() -> void:
 func open(screen: String, config: Dictionary) -> void:
 	mode = screen
 	prefs = config
-	visible = mode != "play" and mode != "layout"
+	visible = mode not in ["play", "layout", "pack"]
 	_animated = mode == "title"
 	set_process(_animated)
 	_build()
@@ -63,20 +64,32 @@ func _build() -> void:
 			ink.shader = DISTRESS
 			title.material = ink
 			mark.material = ink
-			_button("START GAME", "start", origin + Vector2(0, 14), true)
-			_button("SETTINGS", "settings", origin + Vector2(0, 103))
+			if can_resume:
+				_button("CONTINUE", "continue", origin + Vector2(0, 0), true)
+				_button("NEW GAME", "confirm", origin + Vector2(0, 86))
+				_button("SETTINGS", "settings", origin + Vector2(0, 172))
+			else:
+				_button("START GAME", "start", origin + Vector2(0, 14), true)
+				_button("SETTINGS", "settings", origin + Vector2(0, 103))
 			_label(
 				"PRE-ALPHA     /     v" + ProjectSettings.get_setting("application/config/version"),
 				Vector2(origin.x, size.y - 60),
 				19,
 				FADED
 			)
+		"confirm":
+			var here := size * .5 - Vector2(256, 153)
+			_label("START OVER?", here, 47, WHITE, HEAD)
+			_label("Your current district save will be replaced.", here + Vector2(0, 77), 26)
+			_button("CANCEL", "back", here + Vector2(0, 139), true, 470)
+			_button("REPLACE SAVE", "start", here + Vector2(0, 226), false, 470)
 		"pause":
-			var p := size * .5 - Vector2(170, 204)
+			var p := size * .5 - Vector2(170, 240)
 			_label("PAUSED", p, 64, WHITE, HEAD)
 			_button("RESUME", "resume", p + Vector2(0, 112), true)
 			_button("SETTINGS", "settings", p + Vector2(0, 200))
-			_button("MAIN MENU", "title", p + Vector2(0, 288))
+			_button("SAVE GAME", "save", p + Vector2(0, 288))
+			_button("MAIN MENU", "title", p + Vector2(0, 376))
 		"settings":
 			_settings()
 		"credits":
@@ -213,7 +226,8 @@ func _credits() -> void:
 	credits.position = p + Vector2(0, 91)
 	credits.size = Vector2(1020, 426)
 	credits.add_theme_font_size_override("font_size", 19)
-	var info := "AfterFallZ  /  Mercy Pass\nOriginal environment, interface and sound.\n\n"
+	var info := "AfterFallZ  /  Mercy Pass\nOriginal district design, interface and sound.\n"
+	info += "Kenney Furniture, Nature, Food and Survival Kits (CC0)  /  kenney.nl\n\n"
 	for font in ["Anton", "BarlowCondensed"]:
 		info += FileAccess.get_file_as_string("res://fonts/" + font + "-OFL.txt") + "\n\n"
 	info += "Godot Engine\n" + Engine.get_license_text() + "\n"

@@ -4,7 +4,7 @@
 
 | Source | Terms and credit | Integration |
 |---|---|---|
-| AfterFallZ original work | Project artwork, geometry, interface, procedural sky and synthesized sounds | Mercy Pass and menus |
+| AfterFallZ original work | Project artwork, geometry, interface, procedural sky and synthesized sounds | Mercy Pass, Alder Creek, the surrounding district and menus |
 | [Godot 4.6.3](https://github.com/godotengine/godot/tree/4.6.3-stable) | [MIT](https://github.com/godotengine/godot/blob/4.6.3-stable/LICENSE.txt) and bundled third-party notices | Engine, built-in font and Android template. Credits show engine copyrights and license texts. |
 | [Anton Regular](https://github.com/google/fonts/tree/main/ofl/anton) | [SIL OFL 1.1](../game/fonts/Anton-OFL.txt), The Anton Project Authors | Unmodified title and location signage |
 | [Barlow Condensed SemiBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) | [SIL OFL 1.1](../game/fonts/BarlowCondensed-OFL.txt), The Barlow Project Authors | Unmodified UI type |
@@ -14,9 +14,24 @@ Both original font licenses accompany the font files in Git and the APK. Open Se
 - Anton Regular `a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab`
 - Barlow Condensed SemiBold `7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9`
 
+### District models in 0.2.0
+
+The following static props are covered by [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The pack licenses allow commercial use, adaptation and redistribution, including on GitHub. Credit is optional. Settings → Credits acknowledges Kenney. The original sites were inaccessible from the build environment. We used the free [archived packs at commit 406a8d7](https://github.com/eturner58/game-assets/tree/406a8d7d97e27901225791fd01359775dd13295a/kenney/3D%20assets) and checked the included license for each version. Each download matched its Git blob ID.
+
+| Original pack | License in archived pack | Used in 0.2.0 |
+|---|---|---|
+| [Kenney Furniture Kit 2.1](https://kenney.nl/assets/furniture-kit) | [CC0](https://github.com/eturner58/game-assets/blob/406a8d7d97e27901225791fd01359775dd13295a/kenney/3D%20assets/Furniture%20Kit/License.txt) | 21 furniture and appliance models |
+| [Kenney Nature Kit 2.1](https://kenney.nl/assets/nature-kit) | [CC0](https://github.com/eturner58/game-assets/blob/406a8d7d97e27901225791fd01359775dd13295a/kenney/3D%20assets/Nature%20Kit/License.txt) | 8 trees, bushes, rocks, logs and campsite models |
+| [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) | [CC0](https://github.com/eturner58/game-assets/blob/406a8d7d97e27901225791fd01359775dd13295a/kenney/3D%20assets/Food%20Kit/License.txt) | 3 food and drink props |
+| [Kenney Survival Kit 2.0](https://kenney.nl/assets/survival-kit) | [CC0](https://github.com/eturner58/game-assets/blob/406a8d7d97e27901225791fd01359775dd13295a/kenney/3D%20assets/Survival%20Kit/License.txt) | 2 storage and barrel models |
+
+[The bake script](../tools/bake_kenney.gd) lists the exact models. To reproduce the library, place the four named Kit folders in an isolated Godot 4.6.3 project. Retain the subfolders `Models/GLTF format` for Furniture and Nature and `Models/GLB format` for Food and Survival, including both `Textures/colormap.png` files. Import with `godot --headless --import` and run the bake script with `godot --headless --script /absolute/path/to/tools/bake_kenney.gd` there. The script bakes the child transforms and muted palette into vertex colors and centers the floor pivots. Copy the generated `kenney.res` to `game/art/`. The game batches static props into shared surfaces. No external textures, animations, scripts or plug-ins are needed at runtime.
+
+The included mesh library has SHA-256 `6db726a391f52420c97d51151b9e3ee9a2795c09cbcc0589802f9315c811a265`.
+
 ## Candidate library
 
-All links below are candidates only. No files from these packs are in the preview. Availability, price, author, exact license, attribution, commercial use, modifications, Git redistribution, hosted CI processing and Android compatibility are pending verification per item. Review the exact free edition before import. Keep restricted originals out of Git. Prefer CC0. A private checkout does not grant redistribution rights.
+The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.
 
 | Group | Preferred sources |
 |---|---|

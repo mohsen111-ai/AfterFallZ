@@ -4,7 +4,7 @@ extends RefCounted
 
 const RATE := 16000
 const TAKES := 3
-const SURFACES := [&"asphalt", &"concrete", &"gravel", &"grass"]
+const SURFACES := [&"asphalt", &"concrete", &"gravel", &"grass", &"wood"]
 var _clips := {}
 var _last := {}
 var _rng := RandomNumberGenerator.new()
@@ -63,6 +63,8 @@ func _synthesize(surface: StringName) -> AudioStreamWAV:
 			burst *= .976
 			grit = .4 * grit + burst * noise
 			sample = sample * .7 + grit + .11 * (noise - mid) * contact
+		elif surface == &"wood":
+			sample += .21 * sin(TAU * 176 * t) * exp(-22 * t) + .13 * mid * contact
 		elif solid:
 			sample += (
 				.23 * (noise - mid) * exp(-110 * t) + .09 * sin(TAU * tone * 3.1 * t) * exp(-25 * t)
