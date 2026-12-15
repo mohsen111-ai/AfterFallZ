@@ -1,4 +1,14 @@
-# AfterFallZ 0.2.2 · Mercy Pass and Alder Creek
+# AfterFallZ 0.3.0 · First encounters
+
+The first walker approaches near the stalled convoy. The amber arc points toward the threat. A red arc signals an incoming attack. Face the walker and tap **SHOVE** or step away before its arms come down.
+
+| Approaching the convoy | Time to shove |
+|---|---|
+| ![A walker approaches between the bus and the roadside houses](gallery/approach.webp) | ![The red warning and SHOVE control during the windup](gallery/shove.webp) |
+
+Captured in Godot 4.6.3 on desktop with the Mobile renderer, High quality and touch controls visible. The [asset register](assets.md) lists the model, animation and audio sources.
+
+## AfterFallZ 0.2.2 · Mercy Pass and Alder Creek
 
 These in-game views were captured on desktop in Godot 4.6.3 with the Mobile renderer, Medium quality and the HUD hidden. Select an image to see it at full size.
 

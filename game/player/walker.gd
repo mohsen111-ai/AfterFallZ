@@ -27,6 +27,7 @@ var _step_distance := 0.0
 
 
 func _ready() -> void:
+	collision_mask = 3
 	var shape := CapsuleShape3D.new()
 	shape.radius = .34
 	shape.height = 1.8

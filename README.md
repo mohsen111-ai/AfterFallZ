@@ -1,8 +1,8 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.2.2** is the source-only Phase 2 world update, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.3.0** introduces the first Phase 3 infected encounters, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[View the 0.2.2 screenshot gallery](docs/gallery.md) · [Asset register](docs/assets.md)
+[View the infected encounters and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
@@ -10,7 +10,15 @@ Start at the roadside stop on Highway 17. Follow the diamond to the three electr
 
 The **1 × 1 km** district has 36 enterable buildings, including six stripped houses, plus eight tent camps. Look for the crash site between the red house and Alder Creek. Read the driver’s log by the bus, follow the river west of town or look northeast for the Relay 6 antenna. Places appear on your map as you discover them. The flooded farmhouse, deserted camp and old relay have more notes and supplies. There are fallen survivors in town and some homes, and dead animals in the woods.
 
-Walk through the shallows and swim automatically in the river channel or Lake Gray. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. The Conquer, Doutrive, Shvan and Bokaroo are static scenery. Forty fallen survivors use sixteen pose and outfit combinations. Six home exteriors share the same ground-floor footprint. The boarded loft is inaccessible. Living NPCs, infected, combat and water collection are still planned.
+Walk through the shallows and swim automatically in the river channel or Lake Gray. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. The Conquer, Doutrive, Shvan and Bokaroo are static scenery. Forty fallen survivors use sixteen pose and outfit combinations. Six home exteriors share the same ground-floor footprint. The boarded loft is inaccessible. Living survivors, larger hordes and water collection are planned.
+
+### First encounters
+
+Mercy Pass is safe. Head north toward the crashed bus for the first walker. Watch for a faster infected beyond the Alder Creek market. An amber arc shows the direction of a pursuit. When it turns red, step out of reach or face the infected and tap **SHOVE** to interrupt the attack. The shove takes 1.35 seconds to recharge and creates room to escape. A landed attack costs 12 health.
+
+Crouching shortens sight and hearing range. Sprinting, splashes and shoves can draw infected toward the noise. Darkness reduces their sight range and a lit flashlight makes you easier to spot. Lose sight behind a building or vehicle and move away quietly while they investigate. Resting requires getting clear of an attack.
+
+The district has 15 street patrols, including three runners. Up to six nearby bodies are reused, with slower animation updates past 24 m. Patrols use local obstacle avoidance. They restart on returning to the area or loading a save. Player health and supplies persist.
 
 | Action | Touch | Desktop |
 |---|---|---|
@@ -20,6 +28,7 @@ Walk through the shallows and swim automatically in the river channel or Lake Gr
 | Toggle crouch | Crouching figure | C |
 | Toggle flashlight | Flashlight icon | F |
 | Read a note or sleep | Aim at a notice or bed, then tap the interaction button | E or left click |
+| Shove a nearby infected | Face it and tap SHOVE | E or left click |
 | Use a nearby panel | Power button | E or left click |
 | Search | Aim at a nearby crate, refrigerator, desk, cabinet or nightstand and tap the magnifying glass | E or left click |
 | Open backpack and map | Backpack icon on the right | Tab, I or M |
@@ -81,14 +90,15 @@ The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The e
 
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
 
-### Phase 2 device checks
+### Phase 3 device checks
 
 1. Install on the Infinix GT 30 Pro and launch in airplane mode. Check landscape orientation, safe screen edges and audio.
 2. Move, look and jump together. Drag the controls in Settings. Complete the three boxes, including walking around the closed service shop.
 3. Enter a house, search a crate, mark a camp and exit the backpack. Switch apps while moving. Verify pause, fresh touch input on resume, Android Back and persisted settings after relaunch.
 4. Check dry and wet steps, crouch, sprint, surface swimming and different interiors. Follow the road north and read the note. Check twilight, torch visibility, automatic lights after restoring power and sleeping at a dry bed.
 5. Save and relaunch. Check the container, inventory, vitals and waypoint. Record diagnostics on the highway, in town and in the trees, including after 30 minutes. Sixty FPS is a target.
+6. Compare walking and crouching near the convoy. Dodge, shove, check directional audio, and open the backpack during an attack. Check frame times during a pursuit at the crossroads.
 
 ## Project direction
 
-The final world remains **8 × 8 km**. Later milestones expand survival, persistent interiors and looting and introduce crafting, modular building, vehicles, living wildlife, more weather, infected and hordes, factions, companions, adult relationships, settlements, RPG progression, configurable Sandbox and a branching Story campaign with continued play. The [asset register](docs/assets.md) preserves the original candidates and documents what shipped. The development budget is $0.
+The final world remains **8 × 8 km**. Later milestones expand survival, persistent interiors and looting and introduce crafting, modular building, vehicles, living wildlife, more weather, additional infected and hordes, factions, companions, adult relationships, settlements, RPG progression, configurable Sandbox and a branching Story campaign with continued play. The [asset register](docs/assets.md) preserves the original candidates and documents what shipped. The development budget is $0.

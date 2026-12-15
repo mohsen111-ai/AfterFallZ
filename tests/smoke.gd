@@ -482,6 +482,9 @@ func _check_valley() -> void:
 	if game.state == "pack":
 		game._back()
 	await _visit(Vector3(-19.0, .05, -48.42), Vector3(-20.53, .31, -48.42))
+	# Let the convoy patrol check sight again after entering the shelter.
+	for frame in 16:
+		await physics_frame
 	_expect(game._focused.begins_with("rest/"), "Bedroom has a usable bed")
 	_tap(game.hud.center("use"))
 	_expect(
@@ -587,6 +590,127 @@ func _check_travel() -> void:
 		"Swim back to dry land without getting stuck"
 	)
 	walker.move_stick = Vector2.ZERO
+
+
+func _check_infected() -> void:
+	game._command("start")
+	var group = game.infected
+	var walker = game.walker
+	var states = group.Roamer.State
+	await _visit(walker.SPAWN, Vector3(0, 1.5, -20))
+	_expect(group.active.is_empty(), "Mercy Pass starts outside the patrols")
+	await _visit(Vector3(-2.6, .03, -45), Vector3(-2.6, 1.3, -57))
+	walker.set_crouch(true)
+	for frame in 25:
+		await physics_frame
+	if not group.active.has(0):
+		_expect(false, "Convoy patrol loaded")
+		return
+	var actor = group.active[0]
+	_expect(actor.state == states.PATROL, "Crouch out of sight at the edge of the convoy")
+	game._footstep(walker.position)
+	_expect(actor.state == states.PATROL, "Crouched footsteps stay quiet")
+	walker.set_crouch(false)
+	walker.running = true
+	game._footstep(walker.position)
+	_expect(actor.state == states.INVESTIGATE, "A sprint draws the infected to the sound")
+	for frame in 24:
+		await physics_frame
+	_expect(actor.state == states.CHASE, "A visible player attracts a pursuing walker")
+	actor.position = Vector3(2.4, .03, -66.3)
+	walker.position = Vector3(2.4, .03, -56)
+	walker.stop()
+	_expect(not actor.exposed(walker), "The bus blocks the infected's view")
+	for frame in 20:
+		await physics_frame
+	_expect(actor.state == states.INVESTIGATE, "Losing sight leaves a last known position")
+
+	group.reset()
+	await _visit(Vector3(-2.6, .03, -49), Vector3(-2.6, 1.35, -57))
+	for frame in 340:
+		await physics_frame
+		if group.target and group.target.state == states.SWING:
+			break
+	if group.target == null:
+		_expect(false, "Convoy walker reaches shove distance")
+		return
+	actor = group.target
+	_expect(actor.state == states.SWING and game.run.vitals.x == 100, "Attack has a windup")
+	game._command("pack")
+	var pose: float = actor._animation.current_animation_position
+	for frame in 60:
+		await physics_frame
+	_expect(
+		game.run.vitals.x == 100 and pose == actor._animation.current_animation_position,
+		"Backpack pauses the attack and its animation"
+	)
+	game._back()
+	var before: Vector3 = actor.position
+	_tap(game.hud.center("use"))
+	_expect(actor.state == states.STAGGER and group.cooldown > 0, "Touch shove cancels the swing")
+	for frame in 50:
+		await physics_frame
+	_expect(
+		actor.position.distance_to(before) > .85 and game.run.vitals.x == 100,
+		"Shove opens an escape route without taking damage"
+	)
+	for frame in 210:
+		await physics_frame
+		if actor.state == states.SWING:
+			break
+	_expect(actor.state == states.SWING, "Walker recovers and tries again")
+	walker.move_stick = Vector2.DOWN
+	for frame in 25:
+		await physics_frame
+	walker.move_stick = Vector2.ZERO
+	for frame in 30:
+		await physics_frame
+	_expect(actor.state == states.RECOVER and game.run.vitals.x == 100, "Backing up dodges the hit")
+	for frame in 340:
+		await physics_frame
+		if game.run.vitals.x < 100:
+			break
+	_expect(game.run.vitals.x == 88, "One landed swing costs twelve health")
+	game._command("pause")
+	game._command("title")
+	_expect(group.active.is_empty(), "Returning to the title retires every patrol")
+	game._command("continue")
+	_expect(game.run.vitals.x == 88, "Damage survives Continue")
+	for frame in 8:
+		await physics_frame
+	_expect(
+		group.active.has(0) and group.active[0].position.distance_to(walker.position) > 3.0,
+		"Continue leaves room to escape near a patrol"
+	)
+	await _visit(Vector3(-1, .03, -123), Vector3(-2, 1.25, -139))
+	for frame in 30:
+		await physics_frame
+	_expect(
+		group.active.has(4) and group.active[4]._animation.current_animation == "ZombieRun",
+		"Fast infected run toward the player north of the market"
+	)
+	await _visit(Vector3(300, .03, -100), Vector3(300, 1.3, -80))
+	for frame in 23:
+		await physics_frame
+	_expect(
+		group.active.has(6) and not group.active.has(4) and group.get_child_count() <= group.LIMIT,
+		"Changing towns recycles nearby bodies within the active limit"
+	)
+	group.reset()
+	game.run.vitals.x = 10
+	await _visit(Vector3(-2.6, .03, -49), Vector3(-2.6, 1.35, -57))
+	for frame in 390:
+		await physics_frame
+		if game.run.vitals.x == 50:
+			break
+	_expect(
+		(
+			game.run.vitals.x == 50
+			and walker.position.distance_to(walker.SPAWN) < .2
+			and group.active.is_empty()
+		),
+		"Collapse returns the player to a safe Mercy Pass"
+	)
 
 
 func _run() -> void:
@@ -738,6 +862,7 @@ func _run() -> void:
 		"Preferences survive reload"
 	)
 	await _check_valley()
+	await _check_infected()
 	await _dispose_scene()
 	print("AfterFallZ checks complete: ", failures, " failed")
 	quit(1 if failures else 0)

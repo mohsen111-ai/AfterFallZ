@@ -16,9 +16,11 @@ const RADII := {
 	"crouch": 42.0
 }
 
+const Infected = preload("res://world/infected.gd")
 const Walker = preload("res://player/walker.gd")
 const Survivor = preload("res://player/survivor.gd")
 var walker: Walker
+var infected: Infected
 var prefs: Dictionary
 var editing := false
 var run: Survivor
@@ -30,6 +32,8 @@ var conditions := "Clear"
 var notice := ""
 var goal := Vector3.ZERO
 var reachable := false
+var _hit_time := 0.0
+var _danger_visible := false
 var _minute := -1
 var _last_vitals := Vector3.ZERO
 var _owners := {}
@@ -100,6 +104,8 @@ func center(key: String) -> Vector2:
 
 func clear_input() -> void:
 	_last_count = -1
+	_hit_time = 0
+	_danger_visible = false
 	queue_redraw()
 	_owners.clear()
 	_last_frame = 0
@@ -252,9 +258,19 @@ func _measure(now: int) -> void:
 	queue_redraw()
 
 
-func _process(_delta: float) -> void:
+func hurt() -> void:
+	_hit_time = .42
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
 	if not visible or editing:
 		return
+	_hit_time = maxf(0, _hit_time - delta)
+	var danger := infected.closest_threat != null or infected.target != null or _hit_time > 0
+	if danger or _danger_visible:
+		queue_redraw()
+	_danger_visible = danger
 	if prefs.stats:
 		_measure(Time.get_ticks_usec())
 	if (
@@ -293,12 +309,33 @@ func _draw() -> void:
 		_text(Vector2(size.x * .5 - 137, 58), "DRAG THE CONTROLS TO MOVE", 25)
 	else:
 		_objective()
+		_threat()
 		draw_circle(size * .5, 4, INK, true, -1, true)
 		draw_circle(size * .5, 2.5, WHITE, true, -1, true)
 	for key in RADII:
 		if not (editing or _touch_enabled()):
 			continue
 		_button(key, center(key), _radius(key))
+
+
+func _threat() -> void:
+	var center_at := size * .5
+	if _hit_time > 0:
+		for i in 10:
+			var inset := 5.0 * i
+			var red := Color(.82, .17, .09, (1 - i * .1) * _hit_time)
+			draw_rect(Rect2(Vector2.ONE * inset, size - Vector2.ONE * inset * 2), red, false, 5)
+	var enemy := infected.closest_threat
+	if enemy:
+		var offset := enemy.position - walker.position
+		var direction := Vector2(walker.basis.x.dot(offset), walker.basis.z.dot(offset)).angle()
+		var swing := enemy.state == Infected.Roamer.State.SWING
+		var color := Color("ff5f40") if swing else AMBER
+		var radius := 43.0 if swing else 55.0
+		draw_arc(center_at, radius, direction - .48, direction + .48, 20, INK, 8, true)
+		draw_arc(center_at, radius, direction - .48, direction + .48, 20, color, 4, true)
+	if infected.target and not _touch_enabled():
+		_text(center_at + Vector2(-44, 109), "[E]  SHOVE", 22, AMBER)
 
 
 func _button(key: String, p: Vector2, radius: float) -> void:
@@ -362,6 +399,15 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 			draw_arc(p + Vector2.UP * radius * .35, radius * .22, PI, TAU, 15, color, 3, true)
 			draw_line(p + Vector2(-.29, .1) * radius, p + Vector2(.29, .1) * radius, color, 3, true)
 		"use":
+			if not editing and infected.target:
+				var ready := infected.cooldown <= 0
+				var tint := Color(AMBER if ready else WHITE, opacity)
+				var progress := 1.0 - infected.cooldown / Infected.COOLDOWN
+				draw_arc(p, radius, -PI / 2, TAU * progress - PI / 2, 48, tint, 4, true)
+				var fs := roundi(radius * .44)
+				var w := FONT.get_string_size("SHOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				_text(p + Vector2(-w * .5, fs * .32), "SHOVE", fs, tint)
+				return
 			if prompt != "":
 				draw_circle(p - Vector2.ONE * radius * .1, radius * .29, color, false, 4, true)
 				draw_line(
@@ -412,6 +458,8 @@ func _objective() -> void:
 	if prefs.stats and not _stats.is_empty():
 		draw_rect(Rect2(48, 158, 459, 38), INK)
 		_text(Vector2(60, 185), _stats, 20)
+	if infected.target:
+		return
 	if notice != "" or prompt != "":
 		var info := notice if notice != "" else prompt
 		var width := FONT.get_string_size(info, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x

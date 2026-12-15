@@ -17,6 +17,23 @@ func _require(ok: bool, description: String) -> void:
 		printerr("FAIL: ", description)
 
 
+# Sweep the entire patrol path with a standing body as its cell loads.
+func _check_routes(game, key: Vector2i) -> void:
+	for route in game.infected.ROUTES:
+		if Atlas.cell_at(route[0]) != key:
+			continue
+		var shape := CapsuleShape3D.new()
+		shape.height = 1.73
+		shape.radius = .33
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform.origin = route[0] + Vector3.UP * .94
+		query.motion = route[1] - route[0]
+		var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+		var sweep := space.cast_motion(query)
+		_require(sweep[0] == 1, "Clear infected route from " + str(route[0]))
+
+
 func _check() -> void:
 	var game = MAIN.instantiate()
 	root.add_child(game)
@@ -54,6 +71,7 @@ func _check() -> void:
 				"Stream center %s" % key
 			)
 			visited[key] = true
+			_check_routes(game, key)
 			var district_cell: Node3D = land.active[key]
 			for person in district_cell.find_children("*", "MeshInstance3D", true, false):
 				if person.has_meta("fallen"):

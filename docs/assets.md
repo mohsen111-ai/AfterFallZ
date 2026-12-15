@@ -79,6 +79,18 @@ For an optional rebuild, use a separate directory. Decode the Conquer JSON field
 - The two Quaternius character packs add Male_Shirt, Male_Suit, Female_Dress, Female_TankTop and Female_Alternative. Include all five when following the staging instructions above. The updated Blender script varies joint and foot positions, orientation and clothing colors, producing two static poses for each of eight people. The 22-mesh library SHA-256 is `1f2ca2d82f82b50d267d4c3c6f68806a053d5cd757d7ddda8c8e60823d4e2205`.
 - The lavenderdotpet 40 CC0 Water Splash Slime SFX pack supplies splash_02, splash_03, splash_06 and splash_08. These were filtered, leveled and converted to 24 kHz mono WAV for water entry and swimming.
 
+### 0.3.0 infected encounters
+
+These assets use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), which permits commercial use, modification and redistribution without required credit. The archive files matched their Git blob IDs. Settings → Credits acknowledges the sources.
+
+| Source | License record | In the game |
+|---|---|---|
+| [Quaternius, Zombie Animated, January 2018](https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius/tree/dea756baf3b3a4889d8c245e456a4791f961578a/FreeModels%20by%20Quaternius%5BPatreon%5D/Characters%20and%20Animals/Zombie%20Animated%20-%20Jan%202018/Blends) | [CC0](https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius/blob/dea756baf3b3a4889d8c245e456a4791f961578a/FreeModels%20by%20Quaternius%5BPatreon%5D/License.txt) | Zombie.blend and ZombieTexture.png converted to a rigged mesh with idle, walk, run and attack clips. The shader varies clothing, hair and facial shading. |
+| [80 CC0 creature SFX](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/tree/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX) | [CC0](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/LICENSE) | monster_01, monster_04 and grunt_03 as call, snarl and gasp |
+| [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) | [CC0](https://github.com/eturner58/game-assets/blob/406a8d7d97e27901225791fd01359775dd13295a/kenney/Audio/Impact%20Sounds/License.txt) | impactPunch_medium_001 and impactPunch_heavy_001 as push and thud |
+
+The five audio clips were trimmed, high-pass filtered, leveled and converted to 24 kHz mono Ogg Vorbis. To regenerate the model, keep both source files together and run `blender -b --disable-autoexec /path/to/Zombie.blend --python-exit-code 1 -P tools/bake_infected.py -- game/art/infected.glb` with Blender 4.3.2 from the repository root. The Godot project includes the converted model.
+
 ## Candidate library
 
 The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.

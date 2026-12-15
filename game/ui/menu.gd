@@ -229,8 +229,8 @@ func _credits() -> void:
 	credits.add_theme_font_size_override("font_size", 19)
 	var info := "AfterFallZ  /  Mercy Pass\nOriginal district design, interface and sound.\n"
 	info += "Kenney Furniture, Nature, Food and Survival Kits (CC0)  /  kenney.nl\n\n"
-	info += "Models adapted from Quaternius (CC0)  /  quaternius.com\n"
-	info += "Footsteps by Kenney, Fantozzi and CC0 sample libraries (CC0)\n"
+	info += "Models and infected animations adapted from Quaternius (CC0)  /  quaternius.com\n"
+	info += "Sound effects by Kenney, Fantozzi and CC0 sample libraries (CC0)\n"
 	info += "Best Cardinal Bird by PsychoBird, soundbible.com/1515-Best-Cardinal-Bird.html\n"
 	info += "Crickets At Night by Mike Koenig, soundbible.com/365-Crickets-At-Night.html\n"
 	info += "Both field recordings converted, leveled and edited for playback.\n"
