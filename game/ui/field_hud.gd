@@ -6,7 +6,15 @@ const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
 const INK := Color("0b151ad9")
 const WHITE := Color("fff8e8")
 const AMBER := Color("ffc170")
-const RADII := {"move": 91.0, "jump": 49.0, "use": 51.0, "pause": 33.0, "pack": 39.0}
+const RADII := {
+	"move": 91.0,
+	"jump": 49.0,
+	"use": 51.0,
+	"pause": 33.0,
+	"pack": 39.0,
+	"flashlight": 39.0,
+	"crouch": 42.0
+}
 
 const Walker = preload("res://player/walker.gd")
 const Survivor = preload("res://player/survivor.gd")
@@ -18,9 +26,12 @@ var completed := 0
 var objective := ""
 var heading := ""
 var prompt := ""
+var conditions := "Clear"
 var notice := ""
 var goal := Vector3.ZERO
 var reachable := false
+var _last_stamina := -1
+var _minute := -1
 var _last_vitals := Vector3.ZERO
 var _owners := {}
 var _last_view := Transform3D.IDENTITY
@@ -49,13 +60,18 @@ func center(key: String) -> Vector2:
 		"jump": size - Vector2(114, 112),
 		"use": size - Vector2(268, 202),
 		"pause": Vector2(size.x - 81, 64),
-		"pack": Vector2(size.x - 82, 273)
+		"pack": Vector2(size.x - 82, 286),
+		"flashlight": Vector2(size.x - 216, 130),
+		"crouch": size - Vector2(307, 65)
 	}
 	var edge := Vector2.ONE * (_radius(key) + 17)
 	var pos: Vector2 = prefs.layout[key] * size if prefs.layout.has(key) else base[key]
-	# Existing previews saved four controls. Avoid placing the new pack
-	# underneath one a player already moved.
-	if key == "pack" and not prefs.layout.has(key) and not prefs.layout.is_empty():
+	# Only fall back for controls introduced after a saved custom layout.
+	if (
+		key in ["pack", "crouch", "flashlight"]
+		and not prefs.layout.has(key)
+		and not prefs.layout.is_empty()
+	):
 		for candidate in [
 			pos,
 			Vector2(size.x - 206, 134),
@@ -66,7 +82,13 @@ func center(key: String) -> Vector2:
 			var free_space := true
 			for other in RADII:
 				if (
-					other != "pack"
+					(
+						other != key
+						and (
+							prefs.layout.has(other)
+							or RADII.keys().find(other) < RADII.keys().find(key)
+						)
+					)
 					and center(other).distance_to(candidate) < _radius(other) + _radius(key) + 10
 				):
 					free_space = false
@@ -107,7 +129,7 @@ func _press(id: int, p: Vector2) -> void:
 		if editing:
 			return
 		match key:
-			"pause", "pack":
+			"pause", "pack", "crouch", "flashlight":
 				action.emit(key)
 				get_viewport().set_input_as_handled()
 			"jump":
@@ -180,6 +202,10 @@ func _input(event: InputEvent) -> void:
 			KEY_TAB, KEY_I, KEY_M:
 				action.emit("pack")
 				get_viewport().set_input_as_handled()
+			KEY_F:
+				action.emit("flashlight")
+			KEY_C:
+				action.emit("crouch")
 			KEY_SPACE:
 				walker.jump_requested = true
 			KEY_E:
@@ -234,11 +260,15 @@ func _process(_delta: float) -> void:
 		_measure(Time.get_ticks_usec())
 	if (
 		_last_count != completed
+		or _last_stamina != ceili(walker.stamina)
+		or _minute != int(run.hours * 60)
 		or reachable != _last_reachable
 		or (goal.is_finite() and _last_view != walker.camera.global_transform)
 		or _last_vitals != run.vitals.ceil()
 	):
 		_last_vitals = run.vitals.ceil()
+		_last_stamina = ceili(walker.stamina)
+		_minute = int(run.hours * 60)
 		_last_view = walker.camera.global_transform
 		_last_count = completed
 		_last_reachable = reachable
@@ -277,6 +307,8 @@ func _draw() -> void:
 func _button(key: String, p: Vector2, radius: float) -> void:
 	var opacity: float = 1.0 if editing else prefs.opacity
 	var color := Color(AMBER if key == "use" and (reachable or prompt != "") else WHITE, opacity)
+	if key == "crouch" and walker.crouched or key == "flashlight" and walker.torch.visible:
+		color = AMBER
 	var alpha := .84 if key in _owners.values() else .45
 	draw_circle(p, radius, Color(INK, alpha * opacity), true, -1, true)
 	draw_circle(p, radius, color, false, 2.35, true)
@@ -295,6 +327,33 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 		"jump":
 			_chevron(p - Vector2(0, radius * .15), radius * .34, color)
 			draw_line(p - Vector2(0, radius * .28), p + Vector2(0, radius * .36), color, 4, true)
+		"flashlight":
+			draw_rect(
+				Rect2(p + Vector2(-.13, -.075) * radius, Vector2(.26, .56) * radius),
+				color,
+				false,
+				3
+			)
+			draw_rect(
+				Rect2(p + Vector2(-.24, -.25) * radius, Vector2(.48, .18) * radius), color, true
+			)
+			for dx in [-1, 0, 1]:
+				draw_line(
+					p + Vector2(dx * .12, -.32) * radius,
+					p + Vector2(dx * .29, -.56) * radius,
+					color,
+					2,
+					true
+				)
+		"crouch":
+			draw_circle(p + Vector2(.21, -.39) * radius, .125 * radius, color)
+			var pts := PackedVector2Array()
+			for v in [Vector2(.12, -.23), Vector2(-.3, .08), Vector2(.21, .14), Vector2(.33, .47)]:
+				pts.append(p + v * radius)
+			draw_polyline(pts, color, 4, true)
+			draw_line(
+				p + Vector2(-.37, .48) * radius, p + Vector2(.01, .48) * radius, color, 4, true
+			)
 		"pack":
 			draw_rect(
 				Rect2(p + Vector2(-.38, -.36) * radius, Vector2(.76, .86) * radius),
@@ -331,6 +390,18 @@ func _chevron(p: Vector2, w: float, color: Color) -> void:
 
 
 func _objective() -> void:
+	var mid := size.x * .5
+	var minutes := int(run.hours * 60) % 1440
+	draw_rect(Rect2(mid - 104, 32, 208, 46), INK)
+	_text(
+		Vector2(mid - 86, 63),
+		"%02d:%02d    /    %s" % [floori(minutes / 60.0), minutes % 60, conditions.to_upper()],
+		22,
+		WHITE
+	)
+	if walker.stamina < 99.8:
+		draw_rect(Rect2(mid - 96, size.y - 59, 192, 8), INK)
+		draw_rect(Rect2(mid - 96, size.y - 59, walker.stamina * 1.92, 8), AMBER)
 	var panel := Vector2(48, 32)
 	draw_rect(Rect2(panel, Vector2(314, 118)), INK)
 	draw_rect(Rect2(panel, Vector2(4, 118)), AMBER)

@@ -188,7 +188,8 @@ func _settings() -> void:
 				changed.emit(key, next)
 		)
 		add_child(btn)
-	_button("EDIT TOUCH LAYOUT", "layout", p + Vector2(550, 405), false, 468)
+	_slider(p + Vector2(550, 364), "brightness", "Brightness", .75, 1.5)
+	_button("EDIT TOUCH LAYOUT", "layout", p + Vector2(550, 457), false, 468)
 	_button("CREDITS", "credits", p + Vector2(0, 552), false, 210)
 	_button("DONE", "back", p + Vector2(777, 552), true, 241)
 
@@ -228,6 +229,12 @@ func _credits() -> void:
 	credits.add_theme_font_size_override("font_size", 19)
 	var info := "AfterFallZ  /  Mercy Pass\nOriginal district design, interface and sound.\n"
 	info += "Kenney Furniture, Nature, Food and Survival Kits (CC0)  /  kenney.nl\n\n"
+	info += "Models adapted from Quaternius (CC0)  /  quaternius.com\n"
+	info += "Footsteps by Kenney, Fantozzi and CC0 sample libraries (CC0)\n"
+	info += "Best Cardinal Bird by PsychoBird, soundbible.com/1515-Best-Cardinal-Bird.html\n"
+	info += "Crickets At Night by Mike Koenig, soundbible.com/365-Crickets-At-Night.html\n"
+	info += "Both field recordings converted, leveled and edited for playback.\n"
+	info += "CC BY 3.0 https://creativecommons.org/licenses/by/3.0/\n\n"
 	for font in ["Anton", "BarlowCondensed"]:
 		info += FileAccess.get_file_as_string("res://fonts/" + font + "-OFL.txt") + "\n\n"
 	info += "Godot Engine\n" + Engine.get_license_text() + "\n"

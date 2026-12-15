@@ -11,16 +11,30 @@ const ITEMS := {
 const LABELS := ["Health", "Food", "Water"]
 const POOLS := {
 	"Refrigerator": ["water", "juice", "beans"],
-	"Nightstand": ["bandage", "bar"],
-	"Writing desk": ["bar", "bandage", "water"],
+	"Nightstand": ["juice", "bar"],
+	"Writing desk": ["bar", "water"],
 	"Kitchen drawers": ["beans", "bar", "juice"],
 	"Produce crate": ["beans", "juice", "bar"],
-	"Medical case": ["bandage", "bandage", "water"],
-	"Camp trunk": ["beans", "water", "bandage"]
+	"Camp trunk": ["beans", "water", "bar"]
 }
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
-const VERSION := 1
+const VERSION := 2
+const HOURS_PER_SECOND := 1.0 / 120.0
+const CLEARED := ["-18,-151", "-320,156", "319,-79", "-248,-367", "318,417", "-412,86"]
+const SPECIAL := {
+	"-17,-45/Supply crate": {"water": 1, "bar": 1},
+	"ridge/Emergency locker": {"bandage": 1, "water": 1},
+	"bus/Driver’s satchel": {"juice": 1, "bar": 1},
+	"farm/Sealed tin": {"beans": 1, "water": 1},
+	"camp/Trail pack": {"bandage": 1, "beans": 1}
+}
+var from_flat_world := false
+var hours := 17.0
+var discovered: Dictionary = {}
+var flashlight := false
+var stamina := 100.0
+var crouched := false
 
 var vitals := Vector3(100, 68, 60)
 var bag: Dictionary = {}
@@ -34,27 +48,55 @@ var position := Vector3.ZERO
 var angles := Vector2.ZERO
 
 
-func advance(seconds: float, sprinting: bool) -> bool:
-	var cost := seconds * (1.35 if sprinting else 1.0)
-	vitals.y = maxf(0, vitals.y - cost * .044)
-	vitals.z = maxf(0, vitals.z - cost * .064)
+func advance(seconds: float, sprinting: bool, moving := true) -> bool:
+	hours += seconds * HOURS_PER_SECOND
+	var cost := seconds * (1.55 if sprinting else (1.0 if moving else .12))
+	vitals.y = maxf(0, vitals.y - cost * .011)
+	vitals.z = maxf(0, vitals.z - cost * .016)
 	if vitals.y == 0 or vitals.z == 0:
-		vitals.x = maxf(0, vitals.x - seconds * .78)
+		vitals.x = maxf(0, vitals.x - seconds * .32)
 	return vitals.x == 0
+
+
+func sleep() -> bool:
+	var hour := fposmod(hours, 24)
+	if hour >= 6 and hour < 18:
+		return false
+	var duration := fposmod(6.5 - hour, 24)
+	hours += duration
+	vitals.y = maxf(0, vitals.y - .33 * duration)
+	vitals.z = maxf(0, vitals.z - .45 * duration)
+	stamina = 100
+	flashlight = false
+	return true
 
 
 func search(key: String) -> Dictionary:
 	if not opened.has(key):
-		var rng := RandomNumberGenerator.new()
-		rng.seed = world_seed ^ key.hash()
-		var name := key.get_slice("/", 1)
-		var pool: Array = POOLS.get(name, ["bar", "bandage", "water", "beans"])
-		var contents := {}
-		for i in rng.randi_range(2, 4):
-			var item: String = pool[0] if i == 0 else pool[rng.randi_range(0, pool.size() - 1)]
-			contents[item] = contents.get(item, 0) + 1
-		opened[key] = contents
+		opened[key] = _roll(key)
 	return opened[key]
+
+
+func _roll(key: String) -> Dictionary:
+	if SPECIAL.has(key):
+		return SPECIAL[key].duplicate()
+	if key.get_slice("/", 0) in CLEARED:
+		return {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed ^ key.hash()
+	var name := key.get_slice("/", 1)
+	var contents := {}
+	if name == "Medical case":
+		return {"bandage": 1} if rng.randf() < .83 else {}
+	if rng.randf() > .69:
+		return contents
+	if name == "Nightstand" and rng.randf() < .2:
+		return {"bandage": 1}
+	var pool: Array = POOLS.get(name, ["bar", "water", "beans"])
+	for i in 2 if rng.randf() < .23 else 1:
+		var item: String = pool[rng.randi_range(0, pool.size() - 1)]
+		contents[item] = contents.get(item, 0) + 1
+	return contents
 
 
 func collect(key: String, item: String) -> void:
@@ -83,6 +125,11 @@ func use(item: String) -> bool:
 func save() -> bool:
 	var data := {
 		"version": VERSION,
+		"hours": hours,
+		"discoveries": discovered,
+		"flashlight": flashlight,
+		"stamina": stamina,
+		"crouched": crouched,
 		"hp": vitals,
 		"bag": bag,
 		"opened": opened,
@@ -116,6 +163,12 @@ func restore() -> bool:
 		data = _read(BACKUP)
 	if data.is_empty():
 		return false
+	from_flat_world = data.version == 1
+	hours = data.get("hours", 17.0)
+	discovered = data.get("discoveries", {})
+	flashlight = data.get("flashlight", false)
+	stamina = data.get("stamina", 100.0)
+	crouched = data.get("crouched", false)
 	vitals = data.hp
 	bag = data.bag
 	opened = data.opened
@@ -147,8 +200,19 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") != VERSION:
+	if not d is Dictionary or d.get("version") not in [1, VERSION]:
 		return {}
+	if d.version == VERSION:
+		if not d.get("hours") is float or not is_finite(d.hours) or d.hours < 0:
+			return {}
+		if not d.get("discoveries") is Dictionary or not d.get("flashlight") is bool:
+			return {}
+		if (
+			not d.get("stamina") is float
+			or not is_finite(d.stamina)
+			or not d.get("crouched") is bool
+		):
+			return {}
 	if not d.get("seed") is int or not d.get("panels") is int or d.panels < 0 or d.panels > 3:
 		return {}
 	if not d.get("arrived") is bool or not d.get("scavenged") is bool:
@@ -162,8 +226,8 @@ static func _read(path: String) -> Dictionary:
 		or not d.position.is_finite()
 		or absf(d.position.x) > 500
 		or absf(d.position.z) > 500
-		or d.position.y < -.5
-		or d.position.y > 15
+		or d.position.y < -12
+		or d.position.y > 65
 	):
 		return {}
 	if not d.get("hp") is Vector3 or not d.hp.is_finite():

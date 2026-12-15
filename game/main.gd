@@ -7,6 +7,8 @@ const FieldHUD = preload("res://ui/field_hud.gd")
 const FieldAudio = preload("res://audio/field_audio.gd")
 const Survivor = preload("res://player/survivor.gd")
 const Pack = preload("res://ui/pack.gd")
+const Relief = preload("res://world/relief.gd")
+const Sites = preload("res://world/sites.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
 var run := Survivor.new()
@@ -21,6 +23,7 @@ var state := ""
 var settings_from := "title"
 var prefs := {
 	"quality": "MEDIUM",
+	"brightness": 1.0,
 	"fps": 60,
 	"stats": false,
 	"sensitivity": 1.0,
@@ -32,6 +35,7 @@ var prefs := {
 }
 
 var _autosave := 0.0
+var _settle_legacy := false
 var _focused := ""
 var _notice_time := 0.0
 
@@ -79,6 +83,7 @@ func _load_settings() -> void:
 	prefs.sensitivity = clampf(prefs.sensitivity, .3, 2.5)
 	prefs.pitch_scale = clampf(prefs.pitch_scale, .4, 1.4)
 	prefs.scale = clampf(prefs.scale, .75, 1.35)
+	prefs.brightness = clampf(prefs.brightness, .75, 1.5)
 	prefs.volume = clampf(prefs.volume, 0, 1)
 	prefs.opacity = clampf(prefs.opacity, .3, 1)
 	for key in prefs.layout.keys():
@@ -95,7 +100,12 @@ func _save_settings() -> void:
 
 
 func _footstep(foot: Vector3) -> void:
-	sound.step(PassScene.Atlas.surface_at(foot))
+	var wet := foot.y < -.49 or _flood(foot)
+	sound.step(&"water" if wet else PassScene.Atlas.surface_at(foot), walker.crouched)
+
+
+func _flood(pos: Vector3) -> bool:
+	return absf(pos.x - 102) < 7.5 and absf(pos.z - 156) < 7.5
 
 
 func _change(key: String, value: Variant) -> void:
@@ -104,6 +114,7 @@ func _change(key: String, value: Variant) -> void:
 
 
 func _apply_settings() -> void:
+	district.weather.refresh(run.hours, prefs.brightness, hud.completed == 3)
 	walker.sensitivity = prefs.sensitivity
 	walker.pitch_scale = prefs.pitch_scale
 	Engine.max_fps = prefs.fps
@@ -139,6 +150,8 @@ func _show(next: String) -> void:
 	hud.visible = state in ["layout", "play"]
 	menu.open(state, prefs)
 	if state == "title":
+		walker.torch.visible = false
+		district.weather.clear_precipitation()
 		district.landscape.follow(vista.position, true)
 		vista.make_current()
 	elif state == "play":
@@ -153,6 +166,9 @@ func _snapshot() -> void:
 	run.position = walker.global_position
 	run.angles = Vector2(walker.rotation.y, walker.camera.rotation.x)
 	run.panels = hud.completed
+	run.crouched = walker.crouched
+	run.stamina = walker.stamina
+	run.flashlight = walker.torch.visible
 
 
 func _save_run() -> bool:
@@ -173,15 +189,25 @@ func _begin(resume: bool) -> void:
 		_show("title")
 		return
 	run = candidate
+	_settle_legacy = run.from_flat_world
 	hud.run = run
 	walker.reset()
 	if resume:
 		walker.position = run.position
+		var xz := Vector2(run.position.x, run.position.z)
+		var land_y := Relief.height(xz)
+		# Older flat-world saves can now be below a hill. Keep the same X/Z.
+		if walker.position.y < land_y:
+			walker.position.y = land_y + .03
+		walker.torch.visible = run.flashlight
+		walker.set_crouch(run.crouched)
+		walker.stamina = run.stamina
 		walker.rotation.y = run.angles.x
 		walker.camera.rotation = Vector3(run.angles.y, run.angles.x, 0)
 	district.landscape.follow(walker.position, true)
 	hud.completed = run.panels
 	district.update_lights(run.panels)
+	district.weather.refresh(run.hours, prefs.brightness, run.panels == 3)
 	_focused = ""
 	hud.notice = ""
 	_notice_time = 0
@@ -202,9 +228,31 @@ func _command(action: String) -> void:
 			_show("settings")
 		"done", "back":
 			_back()
+		"flashlight":
+			if state == "play":
+				walker.torch.visible = not walker.torch.visible
+				hud.queue_redraw()
+		"crouch":
+			if state == "play":
+				walker.set_crouch(not walker.crouched)
+				hud.queue_redraw()
 		"use":
 			if state == "play":
-				if _focused != "":
+				if _focused.begins_with("rest/"):
+					if _flood(walker.position):
+						_notify("The bed is soaked")
+					elif run.sleep():
+						walker.stamina = 100
+						walker.torch.visible = false
+						district.weather.refresh(run.hours, prefs.brightness, hud.completed == 3)
+						_notify("You wake at 06:30")
+						_save_run()
+					else:
+						_notify("Rest after 18:00")
+				elif _focused.ends_with("/Read note"):
+					run.discovered[_focused] = true
+					_open_pack(_focused)
+				elif _focused != "":
 					run.search(_focused)
 					_open_pack(_focused)
 				else:
@@ -250,13 +298,46 @@ func _process(delta: float) -> void:
 			hud.notice = ""
 			hud.queue_redraw()
 	var speed := Vector2(walker.velocity.x, walker.velocity.z).length()
-	if run.advance(delta, speed > 4.4):
+	var flat := Vector2(walker.position.x, walker.position.z)
+	var weather := district.weather
+	var inside := PassScene.Atlas.surface_at(walker.position) == &"wood"
+	weather.tick(
+		delta,
+		run.hours,
+		walker.camera.global_position,
+		inside,
+		prefs.brightness,
+		hud.completed == 3
+	)
+	sound.environment(
+		delta, weather.daylight, weather.rain, 1 - smoothstep(1, 31, Relief.shore(flat)), inside
+	)
+	hud.conditions = weather.forecast
+	_discover(flat)
+	if run.advance(delta, walker.running, speed > .35):
 		walker.reset()
 		district.landscape.follow(walker.position, true)
 		run.vitals = Vector3(50, 36, 34)
 		_notify("You collapsed and woke at Mercy Pass")
 		_save_run()
 	_update_goal()
+
+
+func _discover(flat: Vector2) -> void:
+	for names in [PassScene.Atlas.NAMES, Sites.ENTRIES]:
+		for label in names:
+			if run.discovered.has(label):
+				continue
+			var reach := 25.0
+			if label == "Lake Gray":
+				reach = 70
+			if label == "South pool":
+				reach = 34
+			if flat.distance_squared_to(names[label]) < reach * reach:
+				run.discovered[label] = true
+				if label != "Mercy Pass":
+					_notify("Discovered    /    " + label)
+				break
 
 
 func _update_goal() -> void:
@@ -267,12 +348,14 @@ func _update_goal() -> void:
 	if _focused != "":
 		var empty: bool = run.opened.has(_focused) and run.opened[_focused].is_empty()
 		prompt = ("EMPTY" if empty else "SEARCH") + "    /    " + _focused.get_slice("/", 1)
+		if _focused.begins_with("rest/") or _focused.ends_with("/Read note"):
+			prompt = _focused.get_slice("/", 1)
 	if walker.position.distance_to(PassScene.Atlas.TOWN) < 24:
 		run.arrived = true
 	hud.reachable = hud.completed < 3 and _near_panel()
 	if run.marker.is_finite():
-		goal = Vector3(run.marker.x, 0, run.marker.y)
-		if walker.position.distance_to(goal) < 5:
+		goal = Vector3(run.marker.x, Relief.height(run.marker), run.marker.y)
+		if Vector2(walker.position.x, walker.position.z).distance_to(run.marker) < 5:
 			run.marker = Vector2.INF
 			_notify("Waypoint reached")
 		heading = "DISTRICT  01    /    WAYPOINT"
@@ -303,6 +386,9 @@ func _update_goal() -> void:
 
 func _physics_process(_delta: float) -> void:
 	if state == "play":
+		if _settle_legacy:
+			walker.settle_legacy_position()
+			_settle_legacy = false
 		_focused = walker.search_target()
 
 

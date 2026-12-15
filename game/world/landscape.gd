@@ -1,8 +1,11 @@
-## The thin ground plane and road graph are permanent. Everything from
+## Roads and the horizon stay resident. Everything from
 ## individual plants to furnished buildings belongs to a streamed cell.
 extends Node3D
 
 const Geometry = preload("res://world/geometry.gd")
+const Sites = preload("res://world/sites.gd")
+const Survivor = preload("res://player/survivor.gd")
+const Relief = preload("res://world/relief.gd")
 const Atlas = preload("res://world/atlas.gd")
 const Shelter = preload("res://world/shelter.gd")
 const RADIUS := 2
@@ -13,6 +16,8 @@ var rng := RandomNumberGenerator.new()
 var ground := Geometry.new()
 var active := {}
 var _queue: Array[Vector2i] = []
+var _building := Vector2i.ZERO
+var _details: Array[Callable] = []
 var _designs: Array[Node] = []
 var _meshes: Dictionary = {}
 var _last := Vector2i(10000, 10000)
@@ -32,7 +37,7 @@ func _ready() -> void:
 	_ridges()
 	ground.bake(_horizon, true, false)
 	ground = null
-	for i in 7:
+	for i in 8:
 		var design := Shelter.new()
 		design.build(i)
 		_designs.append(design)
@@ -75,14 +80,21 @@ func follow(p: Vector3, immediate := false) -> void:
 				remove_child(cell)
 				cell.queue_free()
 				active.erase(key)
+				if key == _building:
+					_details.clear()
 		_queue.sort_custom(
 			func(a, b): return a.distance_squared_to(current) < b.distance_squared_to(current)
 		)
 	# Fast travel and loading a saved run prepare the full neighborhood before play.
-	# During normal movement the new outer ring streams in over several frames.
-	while not _queue.is_empty():
-		var key: Vector2i = _queue.pop_front()
-		_fill(key)
+	# Only one distant cell is under construction at a time. Never force
+	# terrain, houses, trees and all four meadow patches into a single frame.
+	while not _queue.is_empty() or not _details.is_empty():
+		if _details.is_empty():
+			_building = _queue.pop_front()
+			_fill(_building)
+		else:
+			var job: Callable = _details.pop_front()
+			job.call()
 		if not immediate:
 			break
 
@@ -95,7 +107,18 @@ func _fill(key: Vector2i) -> void:
 	active[key] = cell
 	var blocks := StaticBody3D.new()
 	cell.add_child(blocks)
-	var clearings: Array[Vector2] = []
+	Relief.build(cell, blocks, start)
+	add_child(cell)
+	var clearings: Array[Vector2] = [Vector2(118, -179) - start]
+	_details.append(_build_sites.bind(cell, key, start, clearings))
+	_details.append(_grove.bind(cell, key, blocks, start, clearings))
+	for patch in 4:
+		_details.append(_grass.bind(cell, start, clearings, patch))
+
+
+func _build_sites(cell: Node3D, key: Vector2i, start: Vector2, clearings: Array[Vector2]) -> void:
+	Sites.new().build(cell, key)
+	_boundary(cell, key)
 	for lot in Atlas.LOTS:
 		var spot := Vector3(lot[0], 0, lot[1])
 		var local := Vector2(spot.x, spot.z) - start
@@ -103,11 +126,25 @@ func _fill(key: Vector2i) -> void:
 			clearings.append(local)
 		if Atlas.cell_at(spot) != key:
 			continue
-		var home: Node3D = _designs[lot[3]].duplicate()
+		var code := "%d,%d" % [lot[0], lot[1]]
+		var home: Node3D = _designs[7 if code in Survivor.CLEARED else lot[3]].duplicate()
+		if code in ["18,-52", "-18,-73", "-44,-84", "-282,135", "319,-119", "134,156"]:
+			var scene := Geometry.new()
+			scene.fallen(
+				["Male_Casual", "Female_Casual", "Male_LongSleeve"][int(abs(lot[1])) % 3],
+				Vector3(.14, .054, 1.8),
+				float(lot[0]) * .28
+			)
+			scene.bake(home, true, false, 36)
 		home.position = spot - cell.position
 		home.rotation.y = lot[2] * PI / 2
 		home.set_meta("lot", "%d,%d/" % [lot[0], lot[1]])
 		cell.add_child(home)
+
+
+func _grove(
+	cell: Node3D, key: Vector2i, blocks: StaticBody3D, start: Vector2, clearings: Array[Vector2]
+) -> void:
 	rng.seed = hash(Vector3i(key.x, 4601, key.y))
 	var trees: Array[Transform3D] = []
 	var tints := PackedColorArray()
@@ -120,8 +157,11 @@ func _fill(key: Vector2i) -> void:
 		var local := Vector2(rng.randf(), rng.randf()) * Atlas.CELL
 		if _reserved(start, local, clearings, 2.73):
 			continue
+		var y := Relief.height(start + local)
+		if y < -.22:
+			continue
 		var pose := Transform3D(
-			Basis(Vector3.UP, rng.randf_range(0, TAU)), Vector3(local.x, 0, local.y)
+			Basis(Vector3.UP, rng.randf_range(0, TAU)), Vector3(local.x, y - .055, local.y)
 		)
 		if i < 8:
 			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(4, 7))
@@ -148,9 +188,6 @@ func _fill(key: Vector2i) -> void:
 	_batch(cell, species, accents, 207)
 	_batch(cell, "plant_bushDetailed", brush, 117)
 	_batch(cell, rock_name, rocks, 120)
-	_grass(cell, start, clearings)
-	_boundary(cell, key)
-	add_child(cell)
 
 
 func _reserved(start: Vector2, local: Vector2, sites: Array[Vector2], margin: float) -> bool:
@@ -198,22 +235,32 @@ func _prepare_foliage() -> void:
 		var material: StandardMaterial3D = mesh.surface_get_material(0)
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		material.disable_receive_shadows = true
+	var shader := ShaderMaterial.new()
+	shader.shader = preload("res://world/reeds.gdshader")
+	_meshes.grass.surface_set_material(0, shader)
 
 
-func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2]) -> void:
-	for patch in 4:
-		var poses: Array[Transform3D] = []
-		var colors := PackedColorArray()
-		var base := Vector2(patch % 2, patch >> 1) * 50
-		for i in 96:
-			var local := base + Vector2(rng.randf(), rng.randf()) * 50
-			if _reserved(start, local, sites, 1.18):
-				continue
-			var point := Vector3(local.x, 0, local.y)
-			var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.47, 1.21))
-			poses.append(Transform3D(basis, point))
-			colors.append(GRASS[i % 3])
-		_batch(cell, "grass", poses, 61, colors)
+func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> void:
+	var poses: Array[Transform3D] = []
+	var colors := PackedColorArray()
+	var base := Vector2(patch % 2, patch >> 1) * 50
+	for i in 96:
+		var local := base + Vector2(rng.randf(), rng.randf()) * 50
+		if _reserved(start, local, sites, 1.18):
+			continue
+		var y := Relief.height(start + local)
+		if y < -.35 or (y > 1.25 and i % 2 == 0):
+			continue
+		var point := Vector3(local.x, y - .04, local.y)
+		var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.47, 1.21))
+		if y > .01 or y < -.04:
+			var at := local + start
+			var dx := Relief.height(at + Vector2.RIGHT) - y
+			var dz := Relief.height(at + Vector2.DOWN) - y
+			basis = Basis(Quaternion(Vector3.UP, Vector3(-dx, 1, -dz).normalized())) * basis
+		poses.append(Transform3D(basis, point))
+		colors.append(GRASS[i % 3])
+	_batch(cell, "grass", poses, 61, colors)
 
 
 func _batch(
@@ -245,19 +292,21 @@ func _boundary(cell: Node3D, key: Vector2i) -> void:
 		var along := Vector3(-dir.y, 0, dir.x)
 		var normal := Vector3(dir.x, 0, dir.y)
 		var p := Vector3(50, 0, 50) + normal * 49.93
-		for i in range(-50, 51, 4):
-			fence.box(p + along * i + Vector3.UP, Vector3(.23, 2, .23), Color("574334"))
-		for y in [.56, 1.34, 1.85]:
-			fence.box(
-				p + Vector3.UP * y,
-				along.abs() * 100 + normal.abs() * .18 + Vector3.UP * .22,
-				Color("85674c")
-			)
+		var last := Vector3.ZERO
+		for i in range(-50, 51, 5):
+			var foot := p + along * i
+			foot.y = Relief.height(Vector2(foot.x + cell.position.x, foot.z + cell.position.z))
+			fence.box(foot + Vector3.UP, Vector3(.23, 2.5, .23), Color("574334"))
+			if i > -50:
+				for y in [.56, 1.58]:
+					fence.beam(
+						last + Vector3.UP * y, foot + Vector3.UP * y, .14, Color("85674c"), .14, 4
+					)
+			last = foot
 		fence.bake(cell, true, true, 180)
 
 
 func _road() -> void:
-	ground.box(Vector3(0, -.12, 0), Vector3(1200, .21, 1200), Color("756548"))
 	for x in Atlas.HIGHWAYS:
 		_strip(Vector3(x, 0, 0), false)
 	for z in Atlas.STREETS:

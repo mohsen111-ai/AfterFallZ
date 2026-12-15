@@ -1,6 +1,7 @@
 ## Batches flat-shaded geometry into a single surface for each static group.
 extends RefCounted
 
+const VALLEY: MeshLibrary = preload("res://art/valley.res")
 const KIT: MeshLibrary = preload("res://art/kenney.res")
 
 var _vertices := PackedVector3Array()
@@ -81,7 +82,12 @@ func bake(parent: Node3D, lit := true, shadows := true, distance := 0.0) -> void
 
 # Static props share the same vertex-color surface as the building interior.
 static func model(key: String) -> Mesh:
-	return KIT.get_item_mesh(KIT.find_item_by_name(key))
+	var index := KIT.find_item_by_name(key)
+	return (
+		KIT.get_item_mesh(index)
+		if index != -1
+		else VALLEY.get_item_mesh(VALLEY.find_item_by_name(key))
+	)
 
 
 func stamp(key: String, foot: Vector3, scale_factor: float, yaw := 0.0) -> Vector3:
@@ -93,3 +99,61 @@ func stamp(key: String, foot: Vector3, scale_factor: float, yaw := 0.0) -> Vecto
 	_normals.append_array(Transform3D(turn, Vector3.ZERO) * arrays[Mesh.ARRAY_NORMAL])
 	_colors.append_array(arrays[Mesh.ARRAY_COLOR])
 	return source.get_aabb().size * scale_factor
+
+
+# Recognizable shapes and color coding for field supplies, including a steel
+# medical case, a canvas pack, and a cooler secured by corner catches.
+func supply(p: Vector3, yaw: float, key: String) -> Vector3:
+	var basis := Basis(Vector3.UP, yaw)
+	var medical := key in ["Medical case", "Emergency locker"]
+	var canvas := key in ["Camp trunk", "Trail pack", "Driver’s satchel"]
+	var steel := Color("374646")
+	var white := Color("e0d5b9")
+	var paint := Color("a33b30") if medical else (Color("626038") if canvas else Color("376975"))
+	if key == "Produce crate":
+		paint = Color("93632d")
+	var w := .88 if canvas or medical else 1.13
+	var h := .43 if canvas or medical else .59
+	box(p + Vector3.UP * h * .5, Vector3(w, h, .54), paint, basis)
+	box(p + Vector3.UP * (h - .07), Vector3(w + .03, .03, .58), steel, basis)
+	box(
+		p + Vector3.UP * h,
+		Vector3(w + .035, .106, .59),
+		paint.lightened(.14) if canvas else white,
+		basis
+	)
+	for side in [-1, 1]:
+		var at: Vector3 = p + basis.x * w * .34 * side
+		box(at + Vector3.UP * (h - .09) + basis.z * .284, Vector3(.077, .204, .042), steel, basis)
+		box(at + Vector3.UP * (h + .061), Vector3(.09, .02, .56), steel, basis)
+		if canvas:
+			box(
+				at + Vector3.UP * h * .38 + basis.z * .31,
+				Vector3(.23, .23, .13),
+				paint.lightened(.12),
+				basis
+			)
+	if medical:
+		for dims in [Vector3(.07, .23, .02), Vector3(.23, .07, .02)]:
+			box(p + basis.z * .277 + Vector3.UP * .185, dims, white, basis)
+	else:
+		box(p + basis.z * .28 + Vector3.UP * h * .48, Vector3(.3, .1, .04), steel, basis)
+		box(p + basis.z * .31 + Vector3.UP * h * .48, Vector3(.22, .04, .028), white, basis)
+	return Vector3(w, h + .065, .56)
+
+
+func fallen(key: String, p: Vector3, yaw: float) -> void:
+	stamp(key, p, 1, yaw)
+	var center := p + Vector3.UP * .005
+	for i in 9:
+		var a := TAU * i / 9.0
+		var b := TAU * (i + 1) / 9.0
+		tri(
+			center,
+			center + Vector3(cos(a) * .44, 0, sin(a) * .32),
+			center + Vector3(cos(b) * .44, 0, sin(b) * .32),
+			Color("552e25")
+		)
+	for i in 5:
+		var at := center + Vector3(cos(i * 3.6) * .56, 0, sin(i * 3.6) * .47)
+		tri(at, at + Vector3(.04, 0, -.03), at + Vector3(.056, 0, .04), Color("552d24"))

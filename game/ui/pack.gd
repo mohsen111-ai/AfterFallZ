@@ -6,6 +6,15 @@ signal changed
 
 const Survivor = preload("res://player/survivor.gd")
 const Atlas = preload("res://world/atlas.gd")
+const Sites = preload("res://world/sites.gd")
+const Relief = preload("res://world/relief.gd")
+const CONDITION := {
+	"water": "Sealed bottle  /  Clean water",
+	"beans": "Dented tin  /  Seal intact",
+	"bar": "Dry  /  Wrapper intact",
+	"juice": "Sealed carton  /  Safe to drink",
+	"bandage": "Sterile  /  Unopened"
+}
 const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
 const HEAD = preload("res://fonts/Anton-Regular.ttf")
 const PAPER := Color("f3ead7")
@@ -20,6 +29,7 @@ const ALL := Rect2(577, 486, 499, 73)
 
 var run: Survivor
 var key := ""
+var inspected := ""
 var message := ""
 var _touch_id := -1
 var _down := Vector2.ZERO
@@ -35,6 +45,7 @@ func open(survivor: Survivor, container: String) -> void:
 	run = survivor
 	key = container
 	message = ""
+	inspected = ""
 	_touch_id = -1
 	show()
 	queue_redraw()
@@ -76,10 +87,15 @@ func _activate(p: Vector2) -> void:
 	if CLOSE.has_point(p):
 		closed.emit()
 		return
+	if inspected != "" and p.x > 552:
+		inspected = ""
+		queue_redraw()
+		return
+	var note := key.ends_with("/Read note")
 	if key.is_empty() and CHART.has_point(p):
 		var pin: Vector2 = ((p - CHART.get_center()) / CHART.size) * 1000
 		run.marker = Vector2.INF if pin.distance_to(run.marker) < 35 else pin
-	elif not key.is_empty() and ALL.has_point(p):
+	elif not note and not key.is_empty() and ALL.has_point(p):
 		if run.opened[key].is_empty():
 			return
 		for item in run.opened[key].keys():
@@ -87,7 +103,7 @@ func _activate(p: Vector2) -> void:
 		message = "All supplies packed"
 	else:
 		var slots := _slots(run.bag, false)
-		if not key.is_empty():
+		if not note and not key.is_empty():
 			slots.append_array(_slots(run.opened[key], true))
 		var hit := false
 		for slot in slots:
@@ -95,6 +111,11 @@ func _activate(p: Vector2) -> void:
 				continue
 			hit = true
 			var item: String = slot.item
+			if p.x - slot.rect.position.x < 73:
+				inspected = item
+				queue_redraw()
+				return
+			inspected = ""
 			if slot.take:
 				run.collect(key, item)
 				message = Survivor.ITEMS[item][0] + " packed"
@@ -139,8 +160,34 @@ func _draw() -> void:
 		_text(Vector2(28, 323), "Tap the search icon to open it.", 24, MUTED)
 	else:
 		_rows(run.bag, false)
-	_text(Vector2(26, 609), message if message != "" else "Supplies stack automatically", 23, GOLD)
-	if key.is_empty():
+	_text(
+		Vector2(26, 609),
+		message if message != "" else "Tap an icon to inspect   /   × shows quantity",
+		23,
+		GOLD
+	)
+	if inspected != "":
+		_text(Vector2(580, 60), "INSPECT", 36, PAPER, true)
+		_symbol(inspected, Vector2(608, 173), GOLD)
+		_text(Vector2(652, 184), Survivor.ITEMS[inspected][0], 32)
+		_text(Vector2(587, 255), CONDITION[inspected], 26)
+		_text(Vector2(587, 305), "In backpack    × %d" % run.bag.get(inspected, 0), 25, GOLD)
+		_text(Vector2(587, 525), "Tap this page to return", 24, MUTED)
+	elif key.ends_with("/Read note"):
+		var lines: String = Sites.NOTES[key.get_slice("/", 0)]
+		draw_rect(Rect2(588, 72, 476, 433), PAPER)
+		draw_multiline_string(
+			FONT,
+			Vector2(613, 131),
+			lines,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			422,
+			25,
+			-1,
+			Color("322e25"),
+			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
+		)
+	elif key.is_empty():
 		_map()
 	else:
 		_text(Vector2(579, 60), key.get_slice("/", 1).to_upper(), 37, PAPER, true)
@@ -246,6 +293,12 @@ func _map() -> void:
 	for i in range(-500, 501, 100):
 		draw_line(_project(Vector2(i, -500)), _project(Vector2(i, 500)), Color("3d5049"))
 		draw_line(_project(Vector2(-500, i)), _project(Vector2(500, i)), Color("3d5049"))
+	var river := PackedVector2Array()
+	for z in range(-500, 501, 10):
+		river.append(_project(Vector2(Relief.river_x(z), z)))
+	draw_polyline(river, Color("417988"), 9, true)
+	for lake in [Vector3(171, -248, 55), Vector3(78, -36, 17), Vector3(105, 293, 25)]:
+		draw_circle(_project(Vector2(lake.x, lake.y)), lake.z * .448, Color("417988"))
 	for x in Atlas.HIGHWAYS:
 		draw_line(_project(Vector2(x, -500)), _project(Vector2(x, 500)), Color("958c78"), 4)
 	for z in Atlas.STREETS:
@@ -260,9 +313,34 @@ func _map() -> void:
 			)
 		else:
 			draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), GOLD if lot[3] >= 3 else PAPER)
+	for label in Sites.ENTRIES:
+		if not run.discovered.has(label):
+			continue
+		var pin := _project(Sites.ENTRIES[label])
+		draw_circle(pin, 5, GOLD)
+		var label_at := pin + Vector2(9, 6)
+		match label:
+			"Last convoy":
+				label_at += Vector2(14, -13)
+			"Willow Bridge":
+				label_at += Vector2(-94, 21)
+			"Mill Pond":
+				label_at += Vector2(7, 0)
+			"Pine camp":
+				label_at += Vector2(-81, 10)
+			"Flooded farm":
+				label_at += Vector2(4, -15)
+		draw_string_outline(
+			FONT, label_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("162528")
+		)
+		_text(label_at, label, 16, GOLD)
 	for district in Atlas.NAMES:
+		if not run.discovered.has(district):
+			continue
 		var p := _project(Atlas.NAMES[district]) + Vector2(15, -15)
-		if district == "Alder Creek":
+		if district == "Eastgate":
+			p += Vector2(2, 26)
+		elif district == "Alder Creek":
 			p.x -= 120
 		elif p.x > 932:
 			p.x -= 102
@@ -283,4 +361,4 @@ func _map() -> void:
 		var pin := _project(run.marker)
 		draw_circle(pin, 8, RED)
 		draw_circle(pin, 8, PAPER, false, 2)
-	_text(Vector2(606, 612), "▲  Camps     ■  Buildings", 21, GOLD)
+	_text(Vector2(606, 612), "▲  Camps    ■  Buildings    ●  Sites", 19, GOLD)

@@ -1,9 +1,11 @@
-## Short original PCM cues, generated once. No network or sample libraries.
+## Original station cues, layered wind and licensed samples. See docs/assets.md.
 extends Node
 
 const RATE := 16000
 const Footsteps = preload("res://audio/footsteps.gd")
 
+var _layers := {}
+var _call_delay := 3.0
 var _bank := Footsteps.new()
 
 var _steps := AudioStreamPlayer.new()
@@ -20,9 +22,36 @@ func _ready() -> void:
 	_finish = _sample("signal", 1.34)
 	_wind.stream = _sample("wind", 4)
 	_wind.play()
+	for key in ["night", "river", "rain", "bird"]:
+		var channel := AudioStreamPlayer.new()
+		var sample: AudioStreamOggVorbis = load("res://audio/field/" + key + ".ogg")
+		sample.loop = key != "bird"
+		channel.stream = sample
+		channel.volume_db = -70
+		add_child(channel)
+		_layers[key] = channel
+		if sample.loop:
+			channel.play()
 
 
-func step(surface: StringName) -> void:
+func environment(delta: float, daylight: float, rain: float, water: float, indoors: bool) -> void:
+	var shelter := .29 if indoors else 1.0
+	_wind.volume_linear = shelter * (.76 + rain * .6)
+	_layers.night.volume_linear = .105 * (1.0 - daylight) * shelter
+	_layers.river.volume_linear = lerpf(
+		_layers.river.volume_linear, .28 * water * shelter, minf(delta * 3, 1)
+	)
+	_layers.rain.volume_linear = .34 * rain * shelter
+	_layers.bird.volume_linear = .18 * daylight * (1 - rain) * shelter
+	_call_delay -= delta
+	if _call_delay <= 0 and daylight > .68 and rain < .5:
+		_layers.bird.pitch_scale = randf_range(.84, 1.09)
+		_layers.bird.play()
+		_call_delay = randf_range(13, 32)
+
+
+func step(surface: StringName, quiet := false) -> void:
+	_steps.volume_linear = .37 if quiet else .78
 	_steps.stream = _bank.next(surface)
 	_steps.pitch_scale = randf_range(.96, 1.04)
 	_steps.play()

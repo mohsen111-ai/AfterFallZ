@@ -123,6 +123,7 @@ func _check_rendering() -> void:
 
 func _check_steps() -> void:
 	var samples := {
+		&"water": Vector3(78, -1.2, -36),
 		&"asphalt": Vector3(0, 0, 0),
 		&"concrete": Vector3(8, 0, 3),
 		&"gravel": Vector3(-4.75, 0, 0),
@@ -143,7 +144,7 @@ func _check_steps() -> void:
 		for clip in variants:
 			if not clip.data.is_empty():
 				hashes[hash(clip.data)] = true
-	_expect(hashes.size() == 15, "Distinct footstep audio for all five surfaces")
+	_expect(hashes.size() == 30, "Distinct samples for all six surfaces")
 
 
 func _tap(pos: Vector2) -> void:
@@ -198,7 +199,10 @@ func _check_district() -> void:
 	_expect(game.run.marker.is_equal_approx(Vector2(200, 100)), "Map pin uses district coordinates")
 	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	_expect(
-		game.state == "play" and game.hud.goal.is_equal_approx(Vector3(200, 0, 100)),
+		(
+			game.state == "play"
+			and Vector2(game.hud.goal.x, game.hud.goal.z).is_equal_approx(Vector2(200, 100))
+		),
 		"Back returns to the pinned route"
 	)
 	var saved_pos: Vector3 = game.walker.position
@@ -276,6 +280,188 @@ func _check_district() -> void:
 		"Recover from interrupted save"
 	)
 	game._save_run()
+
+
+func _check_balance() -> void:
+	var idle = game.Survivor.new()
+	var active = game.Survivor.new()
+	var sprint = game.Survivor.new()
+	idle.advance(600, false, false)
+	active.advance(600, false)
+	sprint.advance(600, true)
+	_expect(
+		(
+			idle.vitals.y > 67
+			and idle.vitals.z > 58
+			and active.vitals.z > 50
+			and sprint.vitals.z < active.vitals.z
+		),
+		"Ten minutes idle, walking and sprinting have distinct costs"
+	)
+	active.advance(2280, false)
+	_expect(is_equal_approx(active.hours, 41.0), "A day lasts 48 real minutes")
+	var total := 0
+	var maximum := 0
+	var clinics := 0
+	for seed_id in 500:
+		var profile = game.Survivor.new()
+		profile.world_seed = seed_id * 135863
+		var medical := 0
+		for box in [
+			"Nightstand", "Refrigerator", "Kitchen drawers", "Writing desk", "Supply crate"
+		]:
+			var stack: Dictionary = profile.search("44,-84/" + box)
+			medical += int(stack.get("bandage", 0))
+			for quantity in stack.values():
+				total += int(quantity)
+		maximum = maxi(maximum, medical)
+		clinics += int(profile.search("18,-77/Medical case").get("bandage", 0))
+	print(
+		"500 furnished homes, mean items ",
+		total / 500.0,
+		", max bandages ",
+		maximum,
+		", clinic hits ",
+		clinics
+	)
+	_expect(
+		total >= 1800 and total <= 2300 and maximum == 1 and clinics > 350,
+		"Scarce supplies and medicine in the right places"
+	)
+	var empty := 0
+	for code in active.CLEARED:
+		if active.search(code + "/Nightstand").is_empty():
+			empty += 1
+	_expect(empty == 6, "Picked-over houses stay empty")
+
+
+func _visit(p: Vector3, target: Vector3) -> void:
+	game.district.landscape.follow(p, true)
+	game.walker.position = p
+	game.walker.stop()
+	game.walker.camera.look_at(target)
+	game.walker.rotation.y = game.walker.camera.rotation.y
+	for i in 6:
+		await physics_frame
+
+
+func _check_valley() -> void:
+	_check_balance()
+	var hill := Vector2(-246, 42)
+	var legacy := {
+		"version": 1,
+		"hp": Vector3(85, 66, 60),
+		"seed": 77,
+		"panels": 3,
+		"arrived": true,
+		"scavenged": true,
+		"marker": Vector2(22, -85),
+		"angles": Vector2.ZERO,
+		"position": Vector3(hill.x, 0, hill.y),
+		"bag": {"bandage": 40},
+		"opened": {"-17,-45/Supply crate": {}}
+	}
+	var file := FileAccess.open(game.Survivor.PATH, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	game._command("continue")
+	for i in 5:
+		await physics_frame
+	var height: float = game.Relief.height(hill)
+	_expect(
+		height > 1 and absf(game.walker.position.y - height) < .12,
+		"A flat-world save lands on the new hill"
+	)
+	_expect(
+		(
+			game.run.bag == legacy.bag
+			and game.run.opened == legacy.opened
+			and game.hud.completed == 3
+			and game.run.marker == legacy.marker
+		),
+		"Old saves preserve stock, searches, route and power"
+	)
+	_tap(game.hud.center("flashlight"))
+	_tap(game.hud.center("crouch"))
+	_expect(
+		game.walker.torch.visible and game.walker.crouched, "Touch flashlight and crouch controls"
+	)
+	game._command("pack")
+	var frozen: float = game.run.hours
+	_tap(game.pack._offset() + Vector2(58, 192))
+	await process_frame
+	_expect(
+		(
+			game.pack.inspected == "bandage"
+			and game.run.bag == legacy.bag
+			and game.run.hours == frozen
+		),
+		"Inspect an item without using it or advancing time"
+	)
+	game._back()
+	game.run.hours = 22
+	game._save_run()
+	var check = game.Survivor.new()
+	_expect(
+		check.restore() and check.hours == 22 and check.flashlight and check.crouched,
+		"New save remembers time, stance and flashlight"
+	)
+	_tap(game.hud.center("crouch"))
+	for i in 12:
+		await physics_frame
+	var weather = game.district.weather
+	weather.refresh(22, 1.0, true)
+	_expect(
+		weather.daylight < .1 and weather.rain > .95 and weather._lamps[0].visible,
+		"Rain and tower-powered lamps at night"
+	)
+	weather.refresh(17, 1.0, true)
+	_expect(
+		weather.daylight > .9 and weather.forecast == "Clear" and not weather._lamps[0].visible,
+		"Clear afternoon and automatic lights"
+	)
+	await _visit(Vector3(2.1, 0, -53), Vector3(2.1, 1.33, -54.94))
+	_expect(
+		game._focused == "bus/Read note" and game.run.discovered.has("Last convoy"),
+		"Discover the bus and focus its note"
+	)
+	_tap(game.hud.center("use"))
+	_expect(
+		game.state == "pack" and game.pack.key == "bus/Read note", "Read the driver's log by touch"
+	)
+	if game.state == "pack":
+		game._back()
+	await _visit(Vector3(-19.0, .05, -48.42), Vector3(-20.53, .31, -48.42))
+	_expect(game._focused.begins_with("rest/"), "Bedroom has a usable bed")
+	_tap(game.hud.center("use"))
+	_expect(
+		(
+			absf(fposmod(game.run.hours, 24) - 6.5) < .01
+			and not game.walker.torch.visible
+			and not game.run.sleep()
+		),
+		"Sleep to dawn and prevent daytime skipping"
+	)
+	await _visit(Vector3(78, -1.21, -36), Vector3(80, 1, -36))
+	_expect(game.walker.wading and game.walker.is_on_floor(), "Pond is shallow and walkable")
+	var deck := true
+	for z in game.PassScene.Atlas.STREETS:
+		var x: float = game.Relief.river_x(z)
+		await _visit(Vector3(x, .01, z), Vector3(x + 1, 1.5, z))
+		deck = deck and absf(game.walker.position.y) < .03 and game.walker.is_on_floor()
+	_expect(deck, "All four crossings have solid decks")
+	legacy.position = Vector3(2.2, 0, -61)
+	file = FileAccess.open(game.Survivor.PATH, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	game._command("continue")
+	for i in 6:
+		await physics_frame
+	var displacement: float = legacy.position.distance_to(game.walker.position)
+	_expect(
+		displacement > 1.65 and displacement < 8 and game.walker.is_on_floor(),
+		"A legacy position inside the new bus moves to safe ground nearby"
+	)
 
 
 func _run() -> void:
@@ -426,6 +612,7 @@ func _run() -> void:
 		),
 		"Preferences survive reload"
 	)
+	await _check_valley()
 	await _dispose_scene()
 	print("AfterFallZ checks complete: ", failures, " failed")
 	quit(1 if failures else 0)

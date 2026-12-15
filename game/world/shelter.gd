@@ -25,7 +25,7 @@ var _design := 0
 
 
 func build(design: int) -> void:
-	_design = design
+	_design = design if design < 7 else 2
 	_body = StaticBody3D.new()
 	add_child(_body)
 	if design == 6:
@@ -33,7 +33,9 @@ func build(design: int) -> void:
 	else:
 		_walls()
 		_decay()
-		if design < 3:
+		if design == 7:
+			_ruin()
+		elif design < 3:
 			_home()
 		else:
 			_shop()
@@ -61,7 +63,11 @@ func _wall(p: Vector3, size: Vector3, tone: Color) -> void:
 
 
 func _prop(key: String, foot: Vector3, factor: float, angle := 0.0, cache := "") -> void:
-	var size := _inside.stamp(key, foot, factor, angle)
+	var size := (
+		_inside.supply(foot, angle, cache)
+		if key == "box-large"
+		else _inside.stamp(key, foot, factor, angle)
+	)
 	var shape := _block(foot + Vector3.UP * size.y * .5, size, angle)
 	if _design != 6:
 		# Baked contact patches ground furniture even with shadows disabled.
@@ -71,6 +77,8 @@ func _prop(key: String, foot: Vector3, factor: float, angle := 0.0, cache := "")
 			Color("49392f"),
 			Basis(Vector3.UP, angle)
 		)
+	if key.begins_with("bed"):
+		shape.set_meta("field", "rest/Sleep until morning")
 	if cache != "":
 		shape.set_meta("cache", cache)
 
@@ -203,6 +211,32 @@ func _decay() -> void:
 		_inside.tri(
 			stone, stone + Vector3(.09, 0, .03), stone + Vector3(-.03, 0, .08), Color("6d604d")
 		)
+
+
+func _ruin() -> void:
+	# Gutted shell, partially collapsed roof, no remaining furnishings.
+	for i in 8:
+		_shell.box(Vector3(-4.8 + i * 1.26, 3.63, 0), Vector3(.24, .32, 10.6), Color("322e2c"))
+	for side in [-1, 1]:
+		for i in 3:
+			_shell.box(
+				Vector3(3.0 * side, 1.62, 5.28 + i * .05),
+				Vector3(2.7, .18, .08),
+				Color("352d27"),
+				Basis(Vector3.BACK, .45 - i * .42)
+			)
+		_inside.box(
+			Vector3(3 * side, .21, -1.31),
+			Vector3(.21, .23, 4.4),
+			Color("38322c"),
+			Basis(Vector3.UP, .42)
+		)
+	_shell.box(
+		Vector3(0, 3.55, -2.6), Vector3(10.4, .21, 5.47), Color("43362c"), Basis(Vector3.RIGHT, .07)
+	)
+	for i in 15:
+		var p := Vector3(4.4 * sin(i * 1.91), .05, 4.2 * cos(i * 2.57))
+		_inside.box(p, Vector3(.43, .08, .89), IRON.darkened(.42), Basis(Vector3.UP, i))
 
 
 func _home() -> void:

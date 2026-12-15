@@ -32,17 +32,22 @@ func _check() -> void:
 		for col in 10:
 			var x := (9 - col) if row % 2 else col
 			var center := Vector3(x * 100 - 450, 0, row * 100 - 450)
-			for i in 5:
+			for i in 40:
 				var start := Time.get_ticks_usec()
 				land.follow(center)
 				var elapsed := Time.get_ticks_usec() - start
 				if elapsed > 100:
 					timings.append(elapsed)
 				await process_frame
+				if land._queue.is_empty() and land._details.is_empty():
+					break
 			peak = maxi(peak, land.active.size())
 			peak_nodes = maxi(peak_nodes, get_node_count())
 			var key := Atlas.cell_at(center)
-			_require(land._queue.is_empty() and land.active.has(key), "Stream center %s" % key)
+			_require(
+				land._queue.is_empty() and land._details.is_empty() and land.active.has(key),
+				"Stream center %s" % key
+			)
 			visited[key] = true
 			for site in land.active[key].get_children():
 				if not site.has_meta("lot"):
@@ -74,13 +79,27 @@ func _check() -> void:
 					camps += 1
 				else:
 					_require(
-						containers.has("Refrigerator") and containers.size() == 5,
-						"Five usable containers at " + site.get_meta("lot")
+						(
+							(containers.has("Refrigerator") and containers.size() == 5)
+							or (
+								containers.is_empty()
+								and site.get_meta("lot").trim_suffix("/") in game.Survivor.CLEARED
+							)
+						),
+						"Container layout at " + site.get_meta("lot")
 					)
 					entries += 1
 	_require(visited.size() == 100 and peak <= 25, "District coverage and memory bounds")
 	_require(entries == 36 and camps == 8, "All authored sites present exactly once")
 	land.follow(Vector3(1, 0, 1), true)
+	# Reverse course before a grove has finished. Discard its pending jobs.
+	land.follow(Vector3(150, 0, 1))
+	_require(not land._details.is_empty(), "Distant vegetation streams separately")
+	land.follow(Vector3(1, 0, 1), true)
+	_require(
+		land._details.is_empty() and land.active.size() == 25,
+		"Canceled work leaves a complete neighborhood"
+	)
 	var original = land.active.duplicate()
 	for i in [-3, 2, -2, 4, -5]:
 		land.follow(Vector3(i, 0, -i))

@@ -29,6 +29,33 @@ The following static props are covered by [CC0 1.0](https://creativecommons.org/
 
 The included mesh library has SHA-256 `6db726a391f52420c97d51151b9e3ee9a2795c09cbcc0589802f9315c811a265`.
 
+### World additions in 0.2.1
+
+The following files are integrated into the preview and covered by [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) unless marked CC BY. The source archives were checked against the licenses linked below. Downloaded files matched the Git blob IDs in the pinned trees. CC0 permits redistribution and modification without credit. The game also credits these contributors under Settings → Credits.
+
+| Source | License record | In the game |
+|---|---|---|
+| [Quaternius](https://quaternius.com/) via the [model archive](https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius/tree/dea756baf3b3a4889d8c245e456a4791f961578a/FreeModels%20by%20Quaternius%5BPatreon%5D) | [CC0](https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius/blob/dea756baf3b3a4889d8c245e456a4791f961578a/FreeModels%20by%20Quaternius%5BPatreon%5D/License.txt) | Nine posed, scaled and recolored meshes in `game/art/valley.res` |
+| [Kenney Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds) | [CC0](https://github.com/eturner58/game-assets/blob/406a8d7d97e27901225791fd01359775dd13295a/kenney/Audio/Impact%20Sounds/License.txt) | Five each of the grass, concrete and wood footsteps |
+| [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | [CC0 archive credits](https://github.com/petroulacl/fps-asset-kit/blob/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/README.md) | Six stone and six sand recordings for asphalt and gravel |
+| [lavenderdotpet public domain sounds](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/tree/f2b6264f9ab89fabc266914c3654685d68c5a39b) | [CC0](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/LICENSE) | Wet footsteps 01–03 from 100 CC0 SFX 2, water_flowing from 30 CC0 SFX Loops and loop_rain from 40 CC0 Water Splash Slime SFX |
+| [Best Cardinal Bird](https://soundbible.com/1515-Best-Cardinal-Bird.html) by PsychoBird | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Daytime bird call, `bird.ogg` |
+| [Crickets At Night](https://soundbible.com/365-Crickets-At-Night.html) by Mike Koenig | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Nighttime ambience, `night.ogg` |
+
+Both CC BY recordings come from the [Cat5TV archive and license record](https://github.com/Cat5TV/tps_ambience/blob/4bac5f2e2f1a00fb5b34b216650893776e9358da/sounds/SoundLicenses.txt) as `cardinal.ogg` and `cricket.ogg`. Keep their titles, authors, links, license and edit disclosure in the game credits and in any redistribution of the sound files. All field audio was leveled, edited for playback and converted to 24 kHz mono. Continuous ambience has crossfaded loops. Footsteps are trimmed and filtered WAV files.
+
+### Rebuilding the static scenes
+
+Only the baked mesh library ships. Its SHA-256 is `1329daf29c0f2f6db102d9c6205132615cd832154fe3a01fc0b9602b6c3f0cf2`. The developer tools are optional. Normal Godot and Android builds need no Blender installation or external downloads for these models.
+
+Use a separate, empty folder with a minimal Godot 4 project and a `models` subfolder. Copy only the following Blender files into `models` from the Quaternius archive.
+
+- Animated Men Characters and Animated Women Characters (February 2019) supply Male_Casual, Male_LongSleeve and Female_Casual.
+- Animal Pack Vol.2 (July 2017) and Animals Pack (October 2016) supply Wolf and Red Fox.
+- Public Transport Pack (February 2017) and Basic Car Pack (January 2017) supply Ambulance, Bus, TrafficCone and BasicCar.
+
+Run Blender 4.3.2 with `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P /absolute/path/to/tools/pose_valley.py`. The script samples the final pose of each survivor's fall animation and exports static triangles. In the same staging directory, run `godot --headless --script /absolute/path/to/tools/bake_valley.gd` with Godot 4.6.3. Copy `valley.res` to `game/art/`. Keep the staging files outside the game project.
+
 ## Candidate library
 
 The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.

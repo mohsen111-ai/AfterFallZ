@@ -14,6 +14,7 @@ const WOOD := Color("886048")
 const GLOW := Color("ffd48a")
 const PANELS := [Vector3(5.5, 0, 2.8), Vector3(14, 0, -11.19), Vector3(9, 0, -23.9)]
 
+var weather := preload("res://world/weather.gd").new()
 var landscape := Landscape.new()
 var sunlight := DirectionalLight3D.new()
 var props := Geometry.new()
@@ -27,7 +28,8 @@ func _ready() -> void:
 	_light()
 	add_child(solids)
 	add_child(landscape)
-	_collider(Vector3(0, -.5, 0), Vector3(1000, 1, 1000))
+	for z in Atlas.STREETS:
+		_collider(Vector3(-162, -.16, z), Vector3(88, .32, 10.6))
 	_station()
 	_water_tower()
 	_pickup(Vector3(8, 0, 6.7), -1.07)
@@ -87,7 +89,8 @@ func _light() -> void:
 	sunlight.shadow_blur = .55
 	sunlight.shadow_opacity = .79
 	add_child(sunlight)
-	sunlight.look_at(Vector3(-.47, -.44, 1))
+	add_child(weather)
+	weather.setup(env, sunlight)
 
 
 func _collider(p: Vector3, size: Vector3, yaw := 0.0) -> void:
@@ -252,8 +255,8 @@ func _approach() -> void:
 
 func _edge() -> void:
 	for side in [-1, 1]:
-		_collider(Vector3(500.25 * side, 3, 0), Vector3(.5, 6, 1001))
-		_collider(Vector3(0, 3, 500.25 * side), Vector3(1001, 6, .5))
+		_collider(Vector3(500.25 * side, 12, 0), Vector3(.5, 48, 1001))
+		_collider(Vector3(0, 12, 500.25 * side), Vector3(1001, 48, .5))
 	for i in range(-5, 5):
 		_collider(Vector3(-5.6, 3, i * 14 + 3), Vector3(.3, 6, .3))
 
