@@ -1,0 +1,228 @@
+extends Control
+
+signal command(action: String)
+signal changed(key: String, value: Variant)
+
+const MenuButtonView = preload("res://ui/menu_button.gd")
+const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
+const HEAD = preload("res://fonts/Anton-Regular.ttf")
+const DISTRESS = preload("res://ui/wordmark.gdshader")
+const WHITE := Color("f5f1df")
+const FADED := Color("bac4bf")
+const RED := Color("ef6038")
+
+var mode := ""
+var prefs: Dictionary
+var _shade: GradientTexture2D
+var _animated := false
+var _t := 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_shade = GradientTexture2D.new()
+	_shade.gradient = Gradient.new()
+	_shade.gradient.offsets = PackedFloat32Array([0, .29, .493, 1])
+	_shade.gradient.colors = PackedColorArray(
+		[Color("060e13ee"), Color("0a1118ce"), Color("14161507"), Color("06141a11")]
+	)
+	resized.connect(_build)
+
+
+func open(screen: String, config: Dictionary) -> void:
+	mode = screen
+	prefs = config
+	visible = mode != "play" and mode != "layout"
+	_animated = mode == "title"
+	set_process(_animated)
+	_build()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	queue_redraw()
+
+
+func _build() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	if not visible or mode.is_empty():
+		return
+	queue_redraw()
+	match mode:
+		"title":
+			var origin := Vector2(size.x * .067, size.y * .5)
+			var font_size := int(minf(122, size.x * .088))
+			var title_pos := origin + Vector2(0, -208)
+			var title := _label("AFTERFALL", title_pos, font_size, WHITE, HEAD)
+			var mark := _label(
+				"Z", title_pos + Vector2(title.get_minimum_size().x + 5, 0), font_size, RED, HEAD
+			)
+			var ink := ShaderMaterial.new()
+			ink.shader = DISTRESS
+			title.material = ink
+			mark.material = ink
+			_button("START GAME", "start", origin + Vector2(0, 14), true)
+			_button("SETTINGS", "settings", origin + Vector2(0, 103))
+			_label(
+				"PRE-ALPHA     /     v" + ProjectSettings.get_setting("application/config/version"),
+				Vector2(origin.x, size.y - 60),
+				19,
+				FADED
+			)
+		"pause":
+			var p := size * .5 - Vector2(170, 204)
+			_label("PAUSED", p, 64, WHITE, HEAD)
+			_button("RESUME", "resume", p + Vector2(0, 112), true)
+			_button("SETTINGS", "settings", p + Vector2(0, 200))
+			_button("MAIN MENU", "title", p + Vector2(0, 288))
+		"settings":
+			_settings()
+		"credits":
+			_credits()
+
+
+func _draw() -> void:
+	if mode == "title":
+		draw_texture_rect(_shade, Rect2(Vector2.ZERO, size), false)
+		# Backlit flock over the valley.
+		for i in 7:
+			var p := Vector2(
+				size.x * (.57 + sin(i * 7.4) * .056) + cos(.13 * _t + i) * 12,
+				size.y * .18 + sin(i * 2.1) * 17 + sin(.52 * _t + i) * 9
+			)
+			var span := 4.0 + i * .72
+			var wing := sin(3.2 * _t + i) * span * .36
+			draw_polyline(
+				PackedVector2Array(
+					[
+						p + Vector2(-span, wing),
+						p + Vector2(-span * .57, -2),
+						p,
+						p + Vector2(span * .57, -2),
+						p + Vector2(span, wing)
+					]
+				),
+				Color("1b2529cc"),
+				1.45,
+				true
+			)
+		var p := Vector2(size.x * .067, size.y * .5 - 32)
+		draw_rect(Rect2(p, Vector2(66, 3)), RED)
+		draw_rect(Rect2(p + Vector2(72, 0), Vector2(266, 1)), Color(WHITE, .37))
+		var pin := Vector2(size.x - 242, size.y - 49)
+		draw_circle(pin, 8, RED, false, 2.6, true)
+		draw_circle(pin, 2.4, RED)
+		draw_line(pin + Vector2(-6, 6), pin + Vector2(0, 14), RED, 2.6, true)
+		draw_line(pin + Vector2(6, 6), pin + Vector2(0, 14), RED, 2.6, true)
+		draw_string(
+			FONT,
+			pin + Vector2(22, 9),
+			"MERCY PASS    /    HWY 17",
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			21,
+			WHITE
+		)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("081216e8"))
+
+
+func _label(title: String, p: Vector2, fs: int, color := WHITE, font: Font = FONT) -> Label:
+	var label := Label.new()
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", fs)
+	label.add_theme_color_override("font_color", color)
+	label.text = title
+	label.position = p
+	add_child(label)
+	return label
+
+
+func _button(title: String, action: String, p: Vector2, primary := false, width := 340) -> void:
+	var btn := MenuButtonView.new(title, primary)
+	btn.position = p
+	btn.size = Vector2(width, 72)
+	btn.pressed.connect(command.emit.bind(action))
+	add_child(btn)
+
+
+func _settings() -> void:
+	var p := size * .5 - Vector2(510, 310)
+	_label("SETTINGS", p, 54, WHITE, HEAD)
+	_slider(p + Vector2(0, 106), "sensitivity", "Look sensitivity", .3, 2.5)
+	_slider(p + Vector2(0, 214), "scale", "Control size", .75, 1.35)
+	_slider(p + Vector2(0, 322), "opacity", "Control opacity", .3, 1)
+	_slider(p + Vector2(0, 430), "volume", "Sound volume", 0, 1)
+	for i in 3:
+		var key: String = ["quality", "fps", "stats"][i]
+		var options: Array = [["LOW", "MEDIUM", "HIGH"], [30, 60], [false, true]][i]
+		var names: Array = ["Graphics", "Frame limit", "Diagnostics"]
+		_label(names[i], p + Vector2(550, 117 + i * 92), 26)
+		var btn := Button.new()
+		btn.size = Vector2(241, 62)
+		btn.position = p + Vector2(777, 105 + i * 92)
+		btn.add_theme_font_override("font", FONT)
+		btn.add_theme_font_size_override("font_size", 24)
+		btn.add_theme_color_override("font_color", WHITE)
+		btn.text = _choice(prefs[key])
+		btn.pressed.connect(
+			func():
+				var next: Variant = options[(options.find(prefs[key]) + 1) % options.size()]
+				btn.text = _choice(next)
+				changed.emit(key, next)
+		)
+		add_child(btn)
+	_button("EDIT TOUCH LAYOUT", "layout", p + Vector2(550, 405), false, 468)
+	_button("CREDITS", "credits", p + Vector2(0, 552), false, 210)
+	_button("DONE", "back", p + Vector2(777, 552), true, 241)
+
+
+func _choice(value: Variant) -> String:
+	if value is bool:
+		return "ON" if value else "OFF"
+	return str(value)
+
+
+func _slider(p: Vector2, key: String, title: String, lo: float, hi: float) -> void:
+	_label(title, p, 26)
+	var number := _label("%d%%" % roundi(prefs[key] * 100), p + Vector2(367, 0), 25, RED)
+	var slider := HSlider.new()
+	slider.min_value = lo
+	slider.max_value = hi
+	slider.step = .05
+	slider.size = Vector2(436, 55)
+	slider.position = p + Vector2(0, 34)
+	slider.value = prefs[key]
+	slider.value_changed.connect(
+		func(value: float):
+			number.text = "%d%%" % roundi(value * 100)
+			changed.emit(key, value)
+	)
+	add_child(slider)
+
+
+func _credits() -> void:
+	var p := size * .5 - Vector2(510, 310)
+	_label("CREDITS", p, 54, WHITE, HEAD)
+	var credits := TextEdit.new()
+	credits.editable = false
+	credits.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	credits.position = p + Vector2(0, 91)
+	credits.size = Vector2(1020, 426)
+	credits.add_theme_font_size_override("font_size", 19)
+	var info := "AfterFallZ  /  Mercy Pass\nOriginal environment, interface and sound.\n\n"
+	for font in ["Anton", "BarlowCondensed"]:
+		info += FileAccess.get_file_as_string("res://fonts/" + font + "-OFL.txt") + "\n\n"
+	info += "Godot Engine\n" + Engine.get_license_text() + "\n"
+	for component in Engine.get_copyright_info():
+		info += "\n" + component.name + "\n"
+		for part in component.parts:
+			info += "\n".join(part.copyright) + "\n" + part.license + "\n"
+	var licenses := Engine.get_license_info()
+	for key in licenses:
+		info += "\n" + key + "\n" + licenses[key] + "\n"
+	credits.text = info
+	add_child(credits)
+	_button("BACK", "back", p + Vector2(0, 552), true, 210)

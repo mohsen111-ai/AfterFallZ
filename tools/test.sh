@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Supply an APK path to test the resources and compiled scripts that shipped.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+test_dir=$(mktemp -d)
+export XDG_DATA_HOME="$test_dir"
+export XDG_CONFIG_HOME="$test_dir/config"
+if [[ $# == 1 ]]; then
+    unzip -q "$1" 'assets/*' -d "$test_dir"
+    (cd "$test_dir/assets" && zip -qr ../game.zip .)
+    project=(--main-pack "$test_dir/game.zip")
+else
+    project=(--path game)
+    godot --headless "${project[@]}" --import 2>&1 | tee "$test_dir/import.log"
+fi
+timeout 90 godot --headless "${project[@]}" --fixed-fps 60 --script "$PWD/tests/smoke.gd" 2>&1 | tee "$test_dir/check.log"
+if grep -E '^(SCRIPT )?ERROR:|^FAIL:' "$test_dir"/*.log; then
+    exit 1
+fi
+grep -q 'AfterFallZ checks complete: 0 failed' "$test_dir/check.log"

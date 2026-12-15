@@ -1,0 +1,66 @@
+name: Android preview
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["preview-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot and Android export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          curl --retry 3 -fsSLO "$base/Godot_v4.6.3-stable_linux.x86_64.zip"
+          curl --retry 3 -fsSLO "$base/Godot_v4.6.3-stable_export_templates.tpz"
+          sha512sum -c <<'SUMS'
+          a035258da32b77f966a5376f9fa29c30a6adde826a85ba918e1605bd1fc9823eba7d85f1dd5e748956bd2ba72827c0025ffa11bb82aec91128c407a2e723c99c  Godot_v4.6.3-stable_linux.x86_64.zip
+          da606b61c10157844f8300172df374472665f95015495cb1a7cd132c40ede404faa96cc1016a4b9662db9909ddea69632c4948b2cd11163438dad4808881fb68  Godot_v4.6.3-stable_export_templates.tpz
+          SUMS
+          unzip -q Godot_v4.6.3-stable_linux.x86_64.zip
+          install -Dm755 Godot_v4.6.3-stable_linux.x86_64 "$RUNNER_TEMP/bin/godot"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          unzip -qj Godot_v4.6.3-stable_export_templates.tpz 'templates/android*.apk' templates/version.txt \
+            -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          fi
+      - name: Run gameplay checks
+        run: tools/test.sh
+      - name: Export and verify preview APK
+        env:
+          PREVIEW_KEY: ${{ secrets.AFZ_PREVIEW_KEYSTORE }}
+        run: |
+          if [[ -n "$PREVIEW_KEY" ]]; then
+            export AFZ_PREVIEW_KEY="$RUNNER_TEMP/preview.p12"
+            (umask 077; printf '%s' "$PREVIEW_KEY" | base64 --decode > "$AFZ_PREVIEW_KEY")
+          else
+            echo "::warning::This build uses a one-run preview key. It cannot update an install signed by another key."
+          fi
+          unset PREVIEW_KEY
+          tools/android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AfterFallZ-Android-ARM64
+          path: build/AfterFallZ.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
