@@ -22,6 +22,11 @@ func _check() -> void:
 	root.add_child(game)
 	var land = game.district.landscape
 	var visited := {}
+	var outfits := {}
+	var people := 0
+	var fleet := {}
+	var styles := {}
+	var species := {}
 	var entries := 0
 	var camps := 0
 	var peak := 0
@@ -49,7 +54,27 @@ func _check() -> void:
 				"Stream center %s" % key
 			)
 			visited[key] = true
-			for site in land.active[key].get_children():
+			var district_cell: Node3D = land.active[key]
+			for person in district_cell.find_children("*", "MeshInstance3D", true, false):
+				if person.has_meta("fallen"):
+					people += 1
+					outfits[person.get_meta("fallen")] = true
+			for site in district_cell.get_children():
+				if (
+					site is MultiMeshInstance3D
+					and site.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				):
+					species[site.multimesh.mesh] = true
+				if site.name in land.Vehicles.FLEET:
+					var meshes = site.find_children("*", "MeshInstance3D", true, false)
+					meshes = meshes.filter(func(node): return node.mesh is ArrayMesh)
+					_require(
+						meshes.size() == 1 and meshes[0].mesh.get_aabb().size.z > 3.7,
+						"Vehicle has a full size mesh"
+					)
+					fleet[site.name] = true
+				if site.has_meta("style"):
+					styles[site.get_meta("style")] = true
 				if not site.has_meta("lot"):
 					continue
 				# A house has a clear opening up the center. The tents are props.
@@ -89,6 +114,21 @@ func _check() -> void:
 						"Container layout at " + site.get_meta("lot")
 					)
 					entries += 1
+	print(
+		"Vehicle models ",
+		fleet.size(),
+		", trees ",
+		species.size(),
+		", layouts ",
+		styles.size(),
+		", survivors ",
+		people,
+		", variations ",
+		outfits.size()
+	)
+	_require(fleet.size() == 4 and species.size() >= 7, "Vehicle and tree variety")
+	_require(styles.size() == 11, "All six homes, three shops, camp and ruin appear")
+	_require(people == 40 and outfits.size() == 16, "All fallen survivor placements and variations")
 	_require(visited.size() == 100 and peak <= 25, "District coverage and memory bounds")
 	_require(entries == 36 and camps == 8, "All authored sites present exactly once")
 	land.follow(Vector3(1, 0, 1), true)

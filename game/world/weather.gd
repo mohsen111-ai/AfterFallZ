@@ -1,6 +1,7 @@
 ## World time is saved in game hours. Light and weather ease between samples.
 extends Node3D
 
+const Atlas = preload("res://world/atlas.gd")
 const FORECAST := ["Clear", "Cloudy", "Rain", "Fog", "Clear", "Cloudy", "Clear", "Fog", "Rain"]
 const RAIN_SHADER = preload("res://world/rain.gdshader")
 var daylight := 1.0
@@ -11,6 +12,8 @@ var _env: Environment
 var _sky: ShaderMaterial
 var _rain := MultiMeshInstance3D.new()
 var _lamps: Array[OmniLight3D] = []
+var _bounce := OmniLight3D.new()
+var _skylight := OmniLight3D.new()
 var _update := 0.0
 
 
@@ -19,6 +22,14 @@ func setup(environment: Environment, sun: DirectionalLight3D) -> void:
 	_sun = sun
 	_sky = _env.sky.sky_material
 	_precipitation()
+	for light in [_bounce, _skylight]:
+		light.visible = false
+		light.omni_range = 5.6
+		light.omni_attenuation = 1.45
+		light.shadow_enabled = false
+		add_child(light)
+	_bounce.light_color = Color("ffcf8e")
+	_skylight.light_color = Color("b0d6fa")
 	for p in [Vector3(11.7, 3.8, -5), Vector3(6.8, 3.2, -35.8), Vector3(9, 4, -23)]:
 		var lamp := OmniLight3D.new()
 		lamp.position = p
@@ -39,8 +50,33 @@ func tick(
 	if _update <= 0:
 		_update = .16
 		refresh(hours, brightness, power)
+		_room_light(eye)
 	_rain.position = eye
 	_rain.visible = rain > .05 and not indoors
+
+
+# Only the closest building borrows these lights. The entrance catches
+# warm light from the road, the side opening catches cool skylight.
+func _room_light(eye: Vector3) -> void:
+	_bounce.visible = false
+	_skylight.visible = false
+	for lot in Atlas.LOTS:
+		if lot[3] == 6:
+			continue
+		var center := Vector3(lot[0], eye.y, lot[1])
+		var d := center.distance_squared_to(eye)
+		if d > 100:
+			continue
+		var orientation := Basis(Vector3.UP, lot[2] * PI / 2)
+		center.y = 0
+		var scale := (.15 + daylight * .85) * (1 - smoothstep(49, 100, d))
+		_bounce.position = center + orientation * Vector3(.26, 2.03, 3.64)
+		_skylight.position = center + orientation * Vector3(-4.1, 2.21, 2.13)
+		_bounce.light_energy = scale * 3.1
+		_skylight.light_energy = scale * 2.32
+		_bounce.visible = true
+		_skylight.visible = true
+		return
 
 
 func refresh(hours: float, brightness: float, power: bool) -> void:
@@ -88,13 +124,15 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 		* (1 - .86 * (1 - smoothstep(0, .16, absf(altitude))))
 	)
 	_sun.light_color = Color("81acfb").lerp(Color("fff3d7").lerp(Color("ffab66"), warm), daylight)
-	_sun.shadow_opacity = (.32 + .46 * daylight) * (1 - cloud * .53)
+	_sun.shadow_opacity = (.26 + .40 * daylight) * (1 - cloud * .53)
 	for lamp in _lamps:
 		lamp.visible = power and daylight < .8
 		lamp.light_energy = (1 - daylight) * 3.8
 
 
 func clear_precipitation() -> void:
+	_bounce.visible = false
+	_skylight.visible = false
 	_rain.visible = false
 
 

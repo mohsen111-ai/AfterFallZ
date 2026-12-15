@@ -8,7 +8,51 @@ const WIDTH := 201
 const N := 20
 static var _data := FileAccess.get_file_as_bytes("res://world/relief.bin")
 static var _water := ShaderMaterial.new()
-static var _soil := StandardMaterial3D.new()
+static var _soil := ShaderMaterial.new()
+static var _rings: Array[Vector3] = []
+static var _noise: ImageTexture
+
+
+static func _materials() -> void:
+	if _noise:
+		return
+	var generator := FastNoiseLite.new()
+	generator.seed = 1286
+	generator.frequency = .063
+	generator.fractal_octaves = 4
+	var image := generator.get_seamless_image(128, 128)
+	image.generate_mipmaps()
+	_noise = ImageTexture.create_from_image(image)
+	_soil.shader = preload("res://world/soil.gdshader")
+	_soil.set_shader_parameter("grain", _noise)
+	_water.shader = WATER_SHADER
+	_water.set_shader_parameter("grain", _noise)
+
+
+static func flooded(p: Vector3) -> bool:
+	return absf(p.x - 102) < 7.5 and absf(p.z - 156) < 7.5
+
+
+static func water_depth(p: Vector3) -> float:
+	return maxf(0.0, (.18 if flooded(p) else WATER) - p.y)
+
+
+static func disturb(p: Vector3) -> void:
+	_rings.push_front(Vector3(p.x, p.z, 0))
+	if _rings.size() > 3:
+		_rings.pop_back()
+
+
+static func tick_water(delta: float, clear := false) -> void:
+	if _rings.is_empty():
+		return
+	for i in range(_rings.size() - 1, -1, -1):
+		_rings[i].z += delta
+		if clear or _rings[i].z >= 1.55:
+			_rings.remove_at(i)
+	for i in 3:
+		var wave := _rings[i] if i < _rings.size() else Vector3(0, 0, 2)
+		_water.set_shader_parameter("wake%d" % i, wave)
 
 
 static func river_x(z: float) -> float:
@@ -79,10 +123,7 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if not _soil.vertex_color_use_as_albedo:
-		_soil.vertex_color_use_as_albedo = true
-		_soil.vertex_color_is_srgb = true
-		_soil.roughness = 1
+	_materials()
 	mesh.surface_set_material(0, _soil)
 	var plot := MeshInstance3D.new()
 	plot.mesh = mesh
@@ -93,16 +134,32 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	ground.shape = mesh.create_trimesh_shape()
 	body.add_child(ground)
 	if wet:
-		water(cell, Vector3(50, WATER, 50), Vector2(100, 100))
+		# Reuse the diagonals of the lake bed. Interpolating depth in UV.x
+		# keeps the foam on the shoreline, also across streamed cell seams.
+		var depth := PackedVector2Array()
+		for i in vertices.size():
+			depth.append(Vector2(WATER - vertices[i].y, 0.0))
+			vertices[i].y = WATER
+			normals[i] = Vector3.UP
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = null
+		arrays[Mesh.ARRAY_TEX_UV] = depth
+		var basin := ArrayMesh.new()
+		basin.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_surface(cell, Vector3.ZERO, basin)
 
 
 static func water(parent: Node3D, p: Vector3, size: Vector2) -> void:
-	if not _water.shader:
-		_water.shader = WATER_SHADER
-	var tile := MeshInstance3D.new()
 	var surface := PlaneMesh.new()
 	surface.size = size
-	surface.material = _water
+	_surface(parent, p, surface)
+
+
+static func _surface(parent: Node3D, p: Vector3, surface: Mesh) -> void:
+	_materials()
+	var tile := MeshInstance3D.new()
+	tile.material_override = _water
 	tile.mesh = surface
 	tile.visibility_range_end = 244
 	tile.position = p

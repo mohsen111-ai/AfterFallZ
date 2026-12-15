@@ -23,14 +23,21 @@ def elevation(x, z):
     clearance = min(road - 11, yard - 15, pad)
     h = (10 + 5 * sin(.032*x + .014*z) + 4 * cos(.048*z - .022*x)
          + 2 * sin(.063*x + .041*z) + 1.4 * cos(.09*x - .075*z))
+    # Rocky shoulders, smaller grassy knolls and a saddle above Lake Gray.
+    h += (1.25*sin(.14*x+.073*z)*cos(.125*z-.084*x)
+          + .63*cos(.24*x-.19*z) + 6*blend((x-220)/130)*blend((-z-110)/120))
     h *= blend(clearance / 43)
     river = abs(x + 162 - 15*sin(z*.023) - 6*cos(z*.054)) - 9
-    shore = min(river, hypot(x-171, (z+248)*1.25)-58,
+    lake = hypot(x-171, (z+248)*1.25)-58
+    shore = min(river, lake,
                 hypot(x-105, (z-293)*.85)-25, hypot(x-78, z+36)-17)
     # Flat bridge approaches and gradual, walkable banks.
     h *= blend((shore-6)/35)
     h -= 1.24 * blend((6-shore)/10)
-    return max(-124, round(100*h)-3)
+    # The ponds stay wadeable. The deeper river channel and Lake Gray
+    # let the player float without a step or vertical wall at the bank.
+    h -= max(2.0 * blend((-lake-1)/14), 1.17 * blend((-river-0.5)/8))
+    return max(-327, round(100*h)-3)
 
 
 if __name__ == "__main__":

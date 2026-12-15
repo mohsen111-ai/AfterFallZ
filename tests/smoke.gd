@@ -306,26 +306,27 @@ func _check_balance() -> void:
 	for seed_id in 500:
 		var profile = game.Survivor.new()
 		profile.world_seed = seed_id * 135863
-		var medical := 0
+		var count := 0
 		for box in [
 			"Nightstand", "Refrigerator", "Kitchen drawers", "Writing desk", "Supply crate"
 		]:
 			var stack: Dictionary = profile.search("44,-84/" + box)
-			medical += int(stack.get("bandage", 0))
+
 			for quantity in stack.values():
 				total += int(quantity)
-		maximum = maxi(maximum, medical)
+				count += int(quantity)
+		maximum = maxi(maximum, count)
 		clinics += int(profile.search("18,-77/Medical case").get("bandage", 0))
 	print(
 		"500 furnished homes, mean items ",
 		total / 500.0,
-		", max bandages ",
+		", max supplies ",
 		maximum,
 		", clinic hits ",
 		clinics
 	)
 	_expect(
-		total >= 1800 and total <= 2300 and maximum == 1 and clinics > 350,
+		total >= 215 and total <= 300 and maximum == 1 and clinics in range(270, 384),
 		"Scarce supplies and medicine in the right places"
 	)
 	var empty := 0
@@ -333,6 +334,46 @@ func _check_balance() -> void:
 		if active.search(code + "/Nightstand").is_empty():
 			empty += 1
 	_expect(empty == 6, "Picked-over houses stay empty")
+
+	var order_ok := true
+	var one_per_site := true
+	var slots := [
+		"Refrigerator",
+		"Writing desk",
+		"Nightstand",
+		"Supply crate",
+		"Kitchen drawers",
+		"Produce crate",
+		"Medical case",
+		"Parcel bin",
+		"Store cabinet",
+		"Front desk",
+		"Camp trunk"
+	]
+	for lot in game.PassScene.Atlas.LOTS:
+		var address := "%d,%d/" % [lot[0], lot[1]]
+		var same = game.Survivor.new()
+		same.world_seed = active.world_seed
+		var stock := 0
+		for i in slots.size():
+			same.search(address + slots[-1 - i])
+			for qty in active.search(address + slots[i]).values():
+				stock += qty
+		for slot in slots:
+			order_ok = order_ok and same.search(address + slot) == active.search(address + slot)
+		one_per_site = one_per_site and stock <= 1
+	_expect(
+		one_per_site and active.search("-17,-45/Supply crate") == {"water": 1},
+		"Each fresh address has at most one item, including the starter home"
+	)
+	_expect(order_ok, "Search order never changes the loot layout")
+	var special_max := 0
+	for key in active.SPECIAL:
+		var amount := 0
+		for qty in active.search(key).values():
+			amount += qty
+		special_max = maxi(special_max, amount)
+	_expect(special_max == 1, "Each special cache has one item")
 
 
 func _visit(p: Vector3, target: Vector3) -> void:
@@ -415,7 +456,16 @@ func _check_valley() -> void:
 		weather.daylight < .1 and weather.rain > .95 and weather._lamps[0].visible,
 		"Rain and tower-powered lamps at night"
 	)
+	weather._room_light(Vector3(-17, 1, -45))
+	var evening: float = weather._bounce.light_energy
 	weather.refresh(17, 1.0, true)
+	weather._room_light(Vector3(-17, 1, -45))
+	_expect(
+		weather._bounce.visible and weather._bounce.light_energy > evening,
+		"Indoor lighting tracks daylight"
+	)
+	weather._room_light(Vector3(0, 1, 0))
+	_expect(not weather._skylight.visible, "Indoor lights switch off away from homes")
 	_expect(
 		weather.daylight > .9 and weather.forecast == "Clear" and not weather._lamps[0].visible,
 		"Clear afternoon and automatic lights"
@@ -462,6 +512,81 @@ func _check_valley() -> void:
 		displacement > 1.65 and displacement < 8 and game.walker.is_on_floor(),
 		"A legacy position inside the new bus moves to safe ground nearby"
 	)
+
+	legacy.merge(
+		{
+			"hours": 20.0,
+			"discoveries": {"Mill Pond": true},
+			"stamina": 0.0,
+			"flashlight": false,
+			"crouched": false
+		}
+	)
+	legacy.version = 2
+	legacy.position = Vector3(300, 0, 300)
+	legacy.opened = {"18,-52/Refrigerator": {"juice": 2}}
+	file = FileAccess.open(game.Survivor.PATH, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	game._command("continue")
+	_expect(
+		game.run.hours == 20 and game.run.opened == legacy.opened and game.run.bag == legacy.bag,
+		"Version 0.2.1 keeps inventory and opened containers"
+	)
+	await _check_travel()
+
+
+func _check_travel() -> void:
+	var walker = game.walker
+	walker.move_stick = Vector2.UP
+	for frame in 1600:
+		await physics_frame
+	_expect(
+		walker.running and walker.position.z < 139 and walker.velocity.length() > 6.0,
+		"Sustained sprint past the old exhaustion point"
+	)
+	walker.jump_requested = true
+	for frame in 4:
+		await physics_frame
+	_expect(walker.velocity.y > 0, "Jump immediately after sprinting")
+	await _visit(Vector3(234, 0, -248), Vector3(223, 1, -248))
+	var transition := false
+	var swimming := false
+	var wet_audio := false
+	var above := true
+	walker.move_stick = Vector2.UP
+	for frame in 429:
+		await physics_frame
+		transition = transition or walker.wading
+		swimming = swimming or walker.swimming
+		above = above and walker.camera.global_position.y > game.Relief.WATER + .18
+		wet_audio = wet_audio or game.sound._water.stream != null
+	print("Lake test ", walker.position, " floating ", walker.swimming)
+	_expect(
+		transition and swimming and walker.swimming and above,
+		"Enter Lake Gray, wade, float and keep the camera above water"
+	)
+	_expect(
+		wet_audio and not game.Relief._rings.is_empty(),
+		"Swimming produces sound and visible ripples"
+	)
+	walker.move_stick = Vector2.ZERO
+	for frame in 124:
+		await physics_frame
+	_expect(game.Relief._rings.is_empty() and walker.swimming, "Wake fades at rest")
+	walker.move_stick = Vector2.DOWN
+	for frame in 540:
+		await physics_frame
+	_expect(
+		(
+			walker.position.x > 232
+			and not walker.swimming
+			and not walker.wading
+			and walker.is_on_floor()
+		),
+		"Swim back to dry land without getting stuck"
+	)
+	walker.move_stick = Vector2.ZERO
 
 
 func _run() -> void:

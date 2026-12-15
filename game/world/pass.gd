@@ -32,8 +32,6 @@ func _ready() -> void:
 		_collider(Vector3(-162, -.16, z), Vector3(88, .32, 10.6))
 	_station()
 	_water_tower()
-	_pickup(Vector3(8, 0, 6.7), -1.07)
-	_pickup(Vector3(-6.6, 0, -15), .58)
 	_approach()
 	_edge()
 	for i in PANELS.size():
@@ -85,8 +83,10 @@ func _light() -> void:
 	sunlight.shadow_enabled = true
 	# One map keeps the same texel density as the player walks past the pumps.
 	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sunlight.directional_shadow_fade_start = .69
-	sunlight.shadow_blur = .55
+	sunlight.directional_shadow_fade_start = .57
+	sunlight.shadow_blur = 1.6
+	sunlight.shadow_bias = .045
+	sunlight.shadow_normal_bias = 1.2
 	sunlight.shadow_opacity = .79
 	add_child(sunlight)
 	add_child(weather)
@@ -206,40 +206,6 @@ func _water_tower() -> void:
 	props.beam(origin + Vector3.UP * 14, origin + Vector3.UP * 15.5, 3.3, Color("4d4e48"), .35, 16)
 	_sign("17", origin + Vector3(0, 11.18, 2.99), 1.7, IVORY)
 	beacon = _lamp(origin + Vector3.UP * 15.81, .45)
-
-
-func _pickup(origin: Vector3, yaw: float) -> void:
-	var frame := Basis(Vector3.UP, yaw)
-	props.box(origin + Vector3.UP * .014, Vector3(2.12, .004, 4.54), Color("282727"), frame)
-	var paint := Color("426363") if yaw < 0 else Color("914c34")
-	var pieces := [
-		[Vector3(0, .55, 0), Vector3(2, .47, 4.8), DARK],
-		[Vector3(0, .92, 0), Vector3(2.06, .45, 4.9), paint],
-		[Vector3(0, 1.18, 1.55), Vector3(2, .17, 1.8), paint.lightened(.07)],
-		[Vector3(0, 1.5, -.11), Vector3(1.93, .83, 1.85), Color("273b40")],
-		[Vector3(0, 1.98, -.11), Vector3(2.03, .14, 1.97), paint],
-		[Vector3(0, .86, 2.48), Vector3(1.18, .4, .1), DARK],
-		[Vector3(0, .53, 2.52), Vector3(2.19, .17, .21), Color("827867")],
-		[Vector3(0, 1.25, -2.39), Vector3(2, .48, .13), paint]
-	]
-	for side in [-1, 1]:
-		pieces.append([Vector3(.97 * side, 1.25, -1.7), Vector3(.12, .47, 1.46), paint])
-		for z in [-.99, .77]:
-			pieces.append([Vector3(.95 * side, 1.56, z), Vector3(.12, .84, .13), paint])
-		pieces.append([Vector3(.81 * side, .91, 2.46), Vector3(.39, .25, .09), Color("d1b387")])
-		pieces.append([Vector3(1.1 * side, 1.32, .67), Vector3(.25, .19, .15), STEEL])
-		for z in [-1.56, 1.55]:
-			var p := origin + frame * Vector3(1.03 * side, .45, z)
-			var v: Vector3 = frame.x * side
-			props.beam(p - v * .23, p + v * .12, .46, DARK, .46, 12)
-			props.beam(p + v * .12, p + v * .14, .262, Color("71604e"), .262, 8)
-			props.beam(p + v * .14, p + v * .16, .128, STEEL)
-	for j in 4:
-		pieces.append([Vector3(0, .74 + j * .082, 2.55), Vector3(1.14, .03, .06), STEEL])
-	for part in pieces:
-		props.box(origin + frame * part[0], part[1], part[2], frame)
-	_collider(origin + Vector3.UP * .64, Vector3(2.23, 1.28, 5.05), yaw)
-	_collider(origin + Vector3.UP * 1.54, Vector3(2.03, .96, 2), yaw)
 
 
 func _approach() -> void:

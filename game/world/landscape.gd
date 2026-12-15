@@ -2,6 +2,8 @@
 ## individual plants to furnished buildings belongs to a streamed cell.
 extends Node3D
 
+const Vehicles = preload("res://world/vehicles.gd")
+const Fallen = preload("res://world/fallen.gd")
 const Geometry = preload("res://world/geometry.gd")
 const Sites = preload("res://world/sites.gd")
 const Survivor = preload("res://player/survivor.gd")
@@ -20,6 +22,7 @@ var _building := Vector2i.ZERO
 var _details: Array[Callable] = []
 var _designs: Array[Node] = []
 var _meshes: Dictionary = {}
+var _casters: Dictionary = {}
 var _last := Vector2i(10000, 10000)
 var _horizon := Node3D.new()
 var _trunk := CylinderShape3D.new()
@@ -37,7 +40,7 @@ func _ready() -> void:
 	_ridges()
 	ground.bake(_horizon, true, false)
 	ground = null
-	for i in 8:
+	for i in 11:
 		var design := Shelter.new()
 		design.build(i)
 		_designs.append(design)
@@ -118,6 +121,8 @@ func _fill(key: Vector2i) -> void:
 
 func _build_sites(cell: Node3D, key: Vector2i, start: Vector2, clearings: Array[Vector2]) -> void:
 	Sites.new().build(cell, key)
+	Fallen.outdoors(cell, key)
+	Vehicles.populate(cell, key)
 	_boundary(cell, key)
 	for lot in Atlas.LOTS:
 		var spot := Vector3(lot[0], 0, lot[1])
@@ -127,15 +132,29 @@ func _build_sites(cell: Node3D, key: Vector2i, start: Vector2, clearings: Array[
 		if Atlas.cell_at(spot) != key:
 			continue
 		var code := "%d,%d" % [lot[0], lot[1]]
-		var home: Node3D = _designs[7 if code in Survivor.CLEARED else lot[3]].duplicate()
-		if code in ["18,-52", "-18,-73", "-44,-84", "-282,135", "319,-119", "134,156"]:
-			var scene := Geometry.new()
-			scene.fallen(
-				["Male_Casual", "Female_Casual", "Male_LongSleeve"][int(abs(lot[1])) % 3],
-				Vector3(.14, .054, 1.8),
-				float(lot[0]) * .28
-			)
-			scene.bake(home, true, false, 36)
+		var style: int = 7 if code in Survivor.CLEARED else lot[3]
+		if (
+			code
+			in [
+				"44,-84",
+				"18,-146",
+				"-282,135",
+				"-18,416",
+				"-205,315",
+				"-17,54",
+				"134,156",
+				"-320,194",
+				"280,380",
+				"-44,-84",
+				"18,86",
+				"-46,-119",
+				"423,-260"
+			]
+		):
+			style += 8
+		var home: Node3D = _designs[style].duplicate()
+		home.set_meta("style", style)
+		Fallen.indoors(home, code)
 		home.position = spot - cell.position
 		home.rotation.y = lot[2] * PI / 2
 		home.set_meta("lot", "%d,%d/" % [lot[0], lot[1]])
@@ -146,48 +165,98 @@ func _grove(
 	cell: Node3D, key: Vector2i, blocks: StaticBody3D, start: Vector2, clearings: Array[Vector2]
 ) -> void:
 	rng.seed = hash(Vector3i(key.x, 4601, key.y))
-	var trees: Array[Transform3D] = []
-	var tints := PackedColorArray()
-	var accents: Array[Transform3D] = []
-	var brush: Array[Transform3D] = []
-	var rocks: Array[Transform3D] = []
-	var rock_name := "rock_largeA" if rng.randf() < .5 else "stump_old"
-	var species := "tree_oak_dark" if rng.randf() < .55 else "tree_detailed_fall"
-	for i in 131:
+	# Mix local species in bands, leaving meadows between denser stands.
+	var stand := int(rng.randi() % 3)
+	var canopy: String = ["tree_oak_dark", "tree_detailed", "tree_oak_fall"][stand]
+	var small_tree: String = ["tree_pineTallB_detailed", "tree_pineRoundC", "tree_pineDefaultB"][stand]
+	var boulder: String = ["rock_largeD", "rock_tallB", "rock_largeA"][stand]
+	var shrub: String = ["plant_bushLarge", "plant_bushDetailed", "grass_leafsLarge"][stand]
+	var litter: String = ["log_large", "stump_oldTall", "stump_old"][stand]
+	var groups := {}
+	var shades := {}
+	var moisture := Relief.shore(start + Vector2(50, 50)) < 46
+	if moisture:
+		canopy = "tree_thin_dark"
+	for i in 154:
 		var local := Vector2(rng.randf(), rng.randf()) * Atlas.CELL
-		if _reserved(start, local, clearings, 2.73):
+		var tree := i >= 60
+		if _reserved(start, local, clearings, 2.5 if tree else 1.28):
 			continue
-		var y := Relief.height(start + local)
-		if y < -.22:
+		var at := start + local
+		var y := Relief.height(at)
+		if y < -.33:
 			continue
-		var pose := Transform3D(
-			Basis(Vector3.UP, rng.randf_range(0, TAU)), Vector3(local.x, y - .055, local.y)
-		)
-		if i < 8:
-			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(4, 7))
-			accents.append(pose)
-		elif i < 16:
-			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(1.35, 2.63))
-			rocks.append(pose)
-			continue
-		elif i < 36:
-			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(1.61, 3.8))
-			brush.append(pose)
-			continue
-		else:
-			pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(.62, 1.58))
-			trees.append(pose)
-			tints.append(PINES[i % 3] / Color("43533e"))
-		# One physics body owns the whole grove, without a node per tree.
-		var id := blocks.create_shape_owner(blocks)
-		blocks.shape_owner_add_shape(id, _trunk)
-		blocks.shape_owner_set_transform(
-			id, Transform3D(Basis.IDENTITY, pose.origin + Vector3.UP * 1.7)
-		)
-	_batch(cell, "pine", trees, 218, tints)
-	_batch(cell, species, accents, 207)
-	_batch(cell, "plant_bushDetailed", brush, 117)
-	_batch(cell, rock_name, rocks, 120)
+		var density := _cover(at)
+		var model := shrub
+		var scale := rng.randf_range(1.6, 3.3)
+		var tint := Color.WHITE
+		if tree:
+			if (density < -.59 and i % 4 != 0) or (density < .0 and i % 3 == 0):
+				continue
+			if i % 7 == 0 or (density < -.32 and i % 4 == 0):
+				model = canopy
+				scale = rng.randf_range(4.53, 7.9)
+			elif i % 5 == 0 or (density < .13 and i % 2 == 0):
+				model = small_tree
+				scale = rng.randf_range(3.3, 6.25)
+			else:
+				model = "pine"
+				scale = rng.randf_range(.86, 1.37)
+				tint = PINES[i % 3] / Color("43533e")
+		elif i < 14:
+			model = boulder
+			scale = rng.randf_range(1.55, 3.85) if y > 2.1 else rng.randf_range(.64, 1.88)
+		elif i < 21:
+			model = litter
+			scale = rng.randf_range(1.06, 2.16)
+		elif i < 33:
+			model = "rock_smallFlatC" if moisture or i % 3 else "flower_yellowA"
+			scale = rng.randf_range(.9, 2.0)
+		var turn := Basis(Vector3.UP, rng.randf_range(0, TAU))
+		if not tree and (y > .0 or y < -.04):
+			turn = _slope(at, y) * turn
+		var root := Vector3(local.x, y - (.09 if tree else .018), local.y)
+		if not groups.has(model):
+			var instances: Array[Transform3D] = []
+			groups[model] = instances
+			shades[model] = PackedColorArray()
+		groups[model].append(Transform3D(turn.scaled(Vector3.ONE * scale), root))
+		var brightness := rng.randf_range(.76, 1.06)
+		shades[model].append(tint * Color(brightness, brightness, brightness * .98))
+		if tree:
+			var id := blocks.create_shape_owner(blocks)
+			blocks.shape_owner_add_shape(id, _trunk)
+			blocks.shape_owner_set_transform(
+				id, Transform3D(Basis.IDENTITY, root + Vector3.UP * 1.7)
+			)
+		elif model == boulder and scale > 2.25:
+			var size: Vector3 = _meshes[model].get_aabb().size * scale
+			var rock := BoxShape3D.new()
+			rock.size = size * Vector3(.64, .81, .64)
+			var id := blocks.create_shape_owner(blocks)
+			blocks.shape_owner_add_shape(id, rock)
+			blocks.shape_owner_set_transform(
+				id, Transform3D(turn, root + turn.y * rock.size.y * .5)
+			)
+	for model in groups:
+		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 115.0
+		if model in ["rock_smallFlatC", "flower_yellowA"]:
+			reach = 82
+		_batch(cell, model, groups[model], reach, shades[model])
+
+
+static func _cover(p: Vector2) -> float:
+	return (
+		.62 * sin(p.x * .044 + p.y * .017)
+		+ .41 * cos(p.y * .079 - p.x * .02)
+		+ .22 * sin(p.x * .17 + p.y * .09)
+	)
+
+
+static func _slope(p: Vector2, y: float) -> Basis:
+	var dx := Relief.height(p + Vector2.RIGHT) - y
+	var dz := Relief.height(p + Vector2.DOWN) - y
+	return Basis(Quaternion(Vector3.UP, Vector3(-dx, 1, -dz).normalized()))
 
 
 func _reserved(start: Vector2, local: Vector2, sites: Array[Vector2], margin: float) -> bool:
@@ -222,12 +291,31 @@ func _prepare_foliage() -> void:
 	_meshes["grass"] = tuft.mesh(true, true)
 	_meshes["pine"] = _pine(Color("43533e"))
 	for key in [
-		"tree_oak_dark", "tree_detailed_fall", "plant_bushDetailed", "rock_largeA", "stump_old"
+		"tree_oak_dark",
+		"plant_bushDetailed",
+		"rock_largeA",
+		"stump_old",
+		"rock_largeD",
+		"rock_tallB",
+		"rock_smallFlatC",
+		"log_large",
+		"tree_pineTallB_detailed",
+		"tree_pineRoundC",
+		"tree_pineDefaultB",
+		"tree_thin_dark",
+		"tree_detailed",
+		"tree_oak_fall",
+		"plant_bushLarge",
+		"grass_leafsLarge",
+		"flower_yellowA",
+		"stump_oldTall"
 	]:
 		var mesh: Mesh = Geometry.model(key)
 		var material: StandardMaterial3D = _meshes.pine.surface_get_material(0).duplicate()
-		material.albedo_color = Color("ac955f") if key == "tree_detailed_fall" else Color("899766")
-		if key in ["rock_largeA", "stump_old"]:
+		material.albedo_color = Color("b29675") if key.ends_with("_fall") else Color("8a9d78")
+		if key.begins_with("tree_pine"):
+			material.albedo_color = Color("758d80")
+		if key.begins_with("rock") or key.begins_with("stump") or key == "log_large":
 			material.albedo_color = Color("ada997")
 		mesh.surface_set_material(0, material)
 		_meshes[key] = mesh
@@ -249,18 +337,43 @@ func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> 
 		if _reserved(start, local, sites, 1.18):
 			continue
 		var y := Relief.height(start + local)
-		if y < -.35 or (y > 1.25 and i % 2 == 0):
+		var cover := _cover(start + local)
+		if y < -.56 or (cover > .68 and i % 2 == 0):
 			continue
-		var point := Vector3(local.x, y - .04, local.y)
-		var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.47, 1.21))
-		if y > .01 or y < -.04:
-			var at := local + start
-			var dx := Relief.height(at + Vector2.RIGHT) - y
-			var dz := Relief.height(at + Vector2.DOWN) - y
-			basis = Basis(Quaternion(Vector3.UP, Vector3(-dx, 1, -dz).normalized())) * basis
+		var bank := y < -.07
+		var point := Vector3(local.x, y - .045, local.y)
+		var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.52, 1.12))
+		if bank:
+			basis = basis.scaled(Vector3(1, 1.87, 1))
+		if y > .01 or bank:
+			basis = _slope(start + local, y) * basis
 		poses.append(Transform3D(basis, point))
-		colors.append(GRASS[i % 3])
+		var tone: Color = Color("696f3d") if bank else GRASS[i % 3]
+		colors.append(tone.lerp(Color("b99556"), smoothstep(.0, .85, -cover) * .47))
 	_batch(cell, "grass", poses, 61, colors)
+
+
+# A tree batch spans 100 m. A shadow pass can include every tree in the
+# batch even if only one touches the shadow map. Keep the trunk and crown
+# silhouette in an inexpensive separate mesh and share instance transforms.
+func _crown(key: String) -> ArrayMesh:
+	var silhouette := Geometry.new()
+	var bounds: AABB = _meshes[key].get_aabb()
+	var h := bounds.size.y
+	var pine := key == "pine" or key.begins_with("tree_pine")
+	var root := Vector3.UP * h * (.28 if pine else .54)
+	var top := Vector3.UP * h
+	for axis in [Vector3.RIGHT, Vector3.BACK]:
+		var edge: Vector3 = axis * h * .019
+		silhouette.quad(-edge, edge, root + edge, root - edge, Color.WHITE)
+	for i in 6:
+		var a := TAU * i / 6
+		var b := TAU * (i + 1) / 6
+		var start := root + Vector3(cos(a) * bounds.size.x, 0, sin(a) * bounds.size.z) * .49
+		var end := root + Vector3(cos(b) * bounds.size.x, 0, sin(b) * bounds.size.z) * .49
+		silhouette.tri(top, start, end, Color.WHITE)
+		silhouette.tri(root if pine else root * .69, end, start, Color.WHITE)
+	return silhouette.mesh(true, true)
 
 
 func _batch(
@@ -280,6 +393,20 @@ func _batch(
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = batch
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if key == "pine" or key.begins_with("tree_"):
+		if not _casters.has(key):
+			_casters[key] = _crown(key)
+		var shadow := MultiMeshInstance3D.new()
+		var stand := MultiMesh.new()
+		stand.transform_format = MultiMesh.TRANSFORM_3D
+		stand.mesh = _casters[key]
+		stand.instance_count = poses.size()
+		for i in poses.size():
+			stand.set_instance_transform(i, poses[i])
+		shadow.multimesh = stand
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		shadow.visibility_range_end = 172
+		parent.add_child(shadow)
 	node.visibility_range_end = reach
 	parent.add_child(node)
 
@@ -433,7 +560,7 @@ func _pine(leaves: Color) -> Mesh:
 	pine.beam(Vector3.ZERO, Vector3.UP * 3, .2, Color("48342b"), .14, 4)
 	for i in 5:
 		var radius := 2.5 - i * .435
-		var center := Vector3.UP * (1.55 + 1.6 * i)
+		var center := Vector3.UP * (2.59 + 1.34 * i)
 		var top := center + Vector3.UP * (3.6 - i * .275)
 		for side in 8:
 			var a := i * .65 + side * TAU / 8
@@ -445,14 +572,4 @@ func _pine(leaves: Color) -> Mesh:
 			else:
 				rim_b = rim_b * .8 + Vector3.UP * .31
 			pine.tri(top, center + rim_a, center + rim_b, leaves.lightened(i * .034))
-	# A subdued, irregular contact patch remains visible on Low.
-	for i in 7:
-		var a := TAU * i / 7.0
-		var b := TAU * (i + 1) / 7.0
-		pine.tri(
-			Vector3.ZERO,
-			Vector3(cos(a) * 1.18, 0, sin(a) * .81),
-			Vector3(cos(b) * 1.18, 0, sin(b) * .81),
-			Color("4a412d")
-		)
 	return pine.mesh()

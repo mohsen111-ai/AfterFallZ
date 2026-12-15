@@ -9,6 +9,7 @@ var _call_delay := 3.0
 var _bank := Footsteps.new()
 
 var _steps := AudioStreamPlayer.new()
+var _water := AudioStreamPlayer.new()
 var _tones := AudioStreamPlayer.new()
 var _wind := AudioStreamPlayer.new()
 var _click: AudioStreamWAV
@@ -16,7 +17,7 @@ var _finish: AudioStreamWAV
 
 
 func _ready() -> void:
-	for channel in [_wind, _tones, _steps]:
+	for channel in [_wind, _tones, _steps, _water]:
 		add_child(channel)
 	_click = _sample("power", .32)
 	_finish = _sample("signal", 1.34)
@@ -55,6 +56,13 @@ func step(surface: StringName, quiet := false) -> void:
 	_steps.stream = _bank.next(surface)
 	_steps.pitch_scale = randf_range(.96, 1.04)
 	_steps.play()
+
+
+func splash(strong: bool) -> void:
+	_water.volume_linear = .91 if strong else .58
+	_water.pitch_scale = randf_range(.91, 1.06)
+	_water.stream = _bank.next(&"splash")
+	_water.play()
 
 
 func power(done: bool) -> void:

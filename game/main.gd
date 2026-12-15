@@ -60,6 +60,7 @@ func _ready() -> void:
 	pack.changed.connect(_save_run)
 	add_child(sound)
 	walker.step.connect(_footstep)
+	walker.splash.connect(sound.splash)
 	get_window().size_changed.connect(_render_scale)
 	menu.command.connect(_command)
 	menu.changed.connect(_change)
@@ -100,12 +101,8 @@ func _save_settings() -> void:
 
 
 func _footstep(foot: Vector3) -> void:
-	var wet := foot.y < -.49 or _flood(foot)
+	var wet := Relief.water_depth(foot) > .025
 	sound.step(&"water" if wet else PassScene.Atlas.surface_at(foot), walker.crouched)
-
-
-func _flood(pos: Vector3) -> bool:
-	return absf(pos.x - 102) < 7.5 and absf(pos.z - 156) < 7.5
 
 
 func _change(key: String, value: Variant) -> void:
@@ -167,7 +164,6 @@ func _snapshot() -> void:
 	run.angles = Vector2(walker.rotation.y, walker.camera.rotation.x)
 	run.panels = hud.completed
 	run.crouched = walker.crouched
-	run.stamina = walker.stamina
 	run.flashlight = walker.torch.visible
 
 
@@ -188,8 +184,9 @@ func _begin(resume: bool) -> void:
 		menu.can_resume = false
 		_show("title")
 		return
+	Relief.tick_water(0, true)
 	run = candidate
-	_settle_legacy = run.from_flat_world
+	_settle_legacy = run.needs_settle
 	hud.run = run
 	walker.reset()
 	if resume:
@@ -201,7 +198,6 @@ func _begin(resume: bool) -> void:
 			walker.position.y = land_y + .03
 		walker.torch.visible = run.flashlight
 		walker.set_crouch(run.crouched)
-		walker.stamina = run.stamina
 		walker.rotation.y = run.angles.x
 		walker.camera.rotation = Vector3(run.angles.y, run.angles.x, 0)
 	district.landscape.follow(walker.position, true)
@@ -239,10 +235,9 @@ func _command(action: String) -> void:
 		"use":
 			if state == "play":
 				if _focused.begins_with("rest/"):
-					if _flood(walker.position):
+					if Relief.flooded(walker.position):
 						_notify("The bed is soaked")
 					elif run.sleep():
-						walker.stamina = 100
 						walker.torch.visible = false
 						district.weather.refresh(run.hours, prefs.brightness, hud.completed == 3)
 						_notify("You wake at 06:30")
@@ -289,6 +284,7 @@ func _process(delta: float) -> void:
 	if state != "play":
 		return
 	district.landscape.follow(walker.position)
+	Relief.tick_water(delta)
 	_autosave += delta
 	if _autosave >= 30:
 		_save_run()

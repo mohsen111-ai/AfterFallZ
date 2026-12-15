@@ -1,23 +1,27 @@
 extends CharacterBody3D
 
 signal step(foot: Vector3)
+signal splash(strong: bool)
 
 const Relief = preload("res://world/relief.gd")
+const FLOAT_DEPTH := 1.22
 const EYE := Vector3(0, 1.63, 0)
 const SPAWN := Vector3(0, .05, 14.5)
 var torch := SpotLight3D.new()
 var body := CollisionShape3D.new()
-var stamina := 100.0
 var crouched := false
 var running := false
 var wading := false
+var swimming := false
 var camera := Camera3D.new()
 var move_stick := Vector2.ZERO
 var jump_requested := false
 var sensitivity := 1.0
 var pitch_scale := .80
-var _spent := false
 var _eye := EYE
+var _sway := 0.0
+var _side := 1.0
+var _splash_delay := 0.0
 var _previous := Vector3.ZERO
 var _step_distance := 0.0
 
@@ -50,9 +54,11 @@ func _ready() -> void:
 
 
 func reset() -> void:
-	stamina = 100
-	_spent = false
 	running = false
+	wading = false
+	swimming = false
+	_sway = 0.0
+	_splash_delay = 0.0
 	torch.visible = false
 	set_crouch(false)
 	_eye = EYE
@@ -64,6 +70,8 @@ func reset() -> void:
 
 
 func set_crouch(low: bool) -> void:
+	if low and Relief.water_depth(position) > .67:
+		return
 	crouched = low
 	body.shape.height = 1.13 if low else 1.8
 	body.position.y = body.shape.height * .5
@@ -98,7 +106,8 @@ func settle_legacy_position() -> void:
 			query.transform = Transform3D(Basis.IDENTITY, candidate + Vector3.UP * .98)
 			if space.intersect_shape(query, 1).is_empty():
 				global_position = candidate
-				stop()
+				_previous = candidate
+				camera.global_position = candidate + _eye
 				return
 	reset()
 
@@ -114,7 +123,9 @@ func look(relative: Vector2, touch := false) -> void:
 
 
 func _process(_delta: float) -> void:
-	_eye.y = move_toward(_eye.y, .98 if crouched else EYE.y, 4.5 * _delta)
+	_sway = fmod(_sway + _delta * (3.9 if velocity.length() > 1.0 else 2.35), TAU)
+	var lift := sin(_sway) * .034 if swimming else 0.0
+	_eye.y = move_toward(_eye.y, .98 if crouched else EYE.y + lift, 4.5 * _delta)
 	# Only interpolate translation. Swipes, including direction reversals,
 	# are visible immediately, without a trailing camera after finger release.
 	camera.global_position = (
@@ -127,44 +138,69 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	)
-	if stamina > 28:
-		_spent = false
-	wading = position.y < -.49
-	var sprint := (
-		(Input.is_key_pressed(KEY_SHIFT) or move_stick.length() > .9)
-		and not (_spent or crouched or wading)
-	)
-	var speed := 2.08 if crouched or wading else (6.2 if sprint else 3.8)
+	var depth := Relief.water_depth(position)
+	_splash_delay = maxf(0, _splash_delay - delta)
+	if depth > .67 and crouched:
+		set_crouch(false)
+	var was_swimming := swimming
+	swimming = depth >= 1.13 or (swimming and depth > .98)
+	var entered := depth > .035 and not wading and not was_swimming
+	wading = not swimming and depth > .035
+	if entered and _splash_delay <= 0:
+		_disturb(true)
+	var sprint := (Input.is_key_pressed(KEY_SHIFT) or move_stick.length() > .9) and not crouched
+	var speed := 2.08 if crouched else (6.2 if sprint else 3.8)
+	var wet := smoothstep(.02, 1.0, depth)
+	speed = lerpf(speed, 2.58, wet)
 	var axis := (keys + move_stick).limit_length()
 	var wish := basis * Vector3(axis.x, 0, axis.y) * speed
-	velocity.x = move_toward(velocity.x, wish.x, delta * 29)
-	velocity.z = move_toward(velocity.z, wish.z, delta * 29)
-	if is_on_floor():
-		var jump := jump_requested and not crouched and stamina >= 8
+	var acceleration := lerpf(29, 6.4, wet)
+	velocity.x = move_toward(velocity.x, wish.x, delta * acceleration)
+	velocity.z = move_toward(velocity.z, wish.z, delta * acceleration)
+	floor_snap_length = 0 if swimming else .34
+	if swimming:
+		# Keep the view above the waves without snapping to the lake bed.
+		velocity.y = clampf((depth - FLOAT_DEPTH) * 8, -1.3, 3.0)
+	elif is_on_floor():
+		var jump := jump_requested and not crouched and depth < .76
 		velocity.y = 5.3 if jump else 0.0
-		if jump:
-			stamina -= 8
 	else:
 		velocity.y -= delta * 16.0
 	jump_requested = false
 	_previous = global_position
 	var grounded := is_on_floor()
 	move_and_slide()
-	running = sprint and Vector2(velocity.x, velocity.z).length() > 4.4
-	stamina = clampf(stamina + delta * (-4.5 if running else 6.25), 0, 100)
-	if stamina < .1:
-		_spent = true
-	if grounded and is_on_floor():
+	running = sprint and not swimming and Vector2(velocity.x, velocity.z).length() > 4.4
+	if swimming or (grounded and is_on_floor()):
 		var travel := get_position_delta()
 		_step_distance += Vector2(travel.x, travel.z).length()
-		var stride := 1.9 if sprint else 1.42
+		var stride := 1.79 if swimming else (1.16 if wading else (1.9 if sprint else 1.42))
 		if _step_distance >= stride:
-			_step_distance -= stride
-			step.emit(global_position)
+			_step_distance = 0
+			if swimming or depth > .39:
+				_disturb(false)
+			else:
+				if wading:
+					_relief_ring()
+				step.emit(global_position)
 	else:
 		_step_distance = 0.0
 	if position.y < -4:
 		reset()
+
+
+func _disturb(landing: bool) -> void:
+	_step_distance = 0
+	_relief_ring()
+	_splash_delay = .27
+	splash.emit(landing)
+
+
+func _relief_ring() -> void:
+	_side *= -1
+	var arm := .37 if swimming else .18
+	var reach := .68 if swimming else .24
+	Relief.disturb(global_position + basis.x * _side * arm - basis.z * reach)
 
 
 # Try the reticle first. A second, lower ray lets a thumb user approach a

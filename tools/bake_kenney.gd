@@ -14,7 +14,10 @@ const KITS := {
 	"Nature":
 	(
 		"rock_largeA log_stack stump_old plant_bushDetailed tree_detailed_fall "
-		+ "tree_oak_dark tent_detailedOpen campfire_logs"
+		+ "tree_oak_dark tent_detailedOpen campfire_logs "
+		+ "rock_largeD rock_tallB rock_smallFlatC log_large tree_pineTallB_detailed "
+		+ "tree_pineRoundC tree_pineDefaultB tree_thin_dark tree_detailed tree_oak_fall "
+		+ "plant_bushLarge grass_leafsLarge flower_yellowA stump_oldTall"
 	),
 	"Survival": "box-large barrel",
 	"Food": "can can-open mug"

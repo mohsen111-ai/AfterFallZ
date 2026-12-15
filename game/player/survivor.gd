@@ -1,6 +1,7 @@
 ## All lasting state of one expedition. No references to streamed nodes.
 extends RefCounted
 
+const Atlas = preload("res://world/atlas.gd")
 const ITEMS := {
 	"water": ["Bottled water", "Drink", Vector3(0, 0, 38)],
 	"beans": ["Tinned beans", "Eat", Vector3(0, 36, 4)],
@@ -19,21 +20,23 @@ const POOLS := {
 }
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
-const VERSION := 2
+const VERSION := 3
 const HOURS_PER_SECOND := 1.0 / 120.0
 const CLEARED := ["-18,-151", "-320,156", "319,-79", "-248,-367", "318,417", "-412,86"]
 const SPECIAL := {
-	"-17,-45/Supply crate": {"water": 1, "bar": 1},
-	"ridge/Emergency locker": {"bandage": 1, "water": 1},
-	"bus/Driver’s satchel": {"juice": 1, "bar": 1},
-	"farm/Sealed tin": {"beans": 1, "water": 1},
-	"camp/Trail pack": {"bandage": 1, "beans": 1}
+	"-17,-45/Supply crate": {"water": 1},
+	"ridge/Emergency locker": {"bandage": 1},
+	"bus/Driver’s satchel": {"bar": 1},
+	"farm/Sealed tin": {"beans": 1},
+	"camp/Trail pack": {"juice": 1}
 }
-var from_flat_world := false
+const HOME_SLOTS := [
+	"Nightstand", "Refrigerator", "Refrigerator", "Kitchen drawers", "Writing desk", "Supply crate"
+]
+var needs_settle := false
 var hours := 17.0
 var discovered: Dictionary = {}
 var flashlight := false
-var stamina := 100.0
 var crouched := false
 
 var vitals := Vector3(100, 68, 60)
@@ -66,7 +69,6 @@ func sleep() -> bool:
 	hours += duration
 	vitals.y = maxf(0, vitals.y - .33 * duration)
 	vitals.z = maxf(0, vitals.z - .45 * duration)
-	stamina = 100
 	flashlight = false
 	return true
 
@@ -77,26 +79,46 @@ func search(key: String) -> Dictionary:
 	return opened[key]
 
 
+# One deterministic roll per address. Empty drawers cannot roll again, and
+# searching rooms in a different order never changes which item is there.
 func _roll(key: String) -> Dictionary:
 	if SPECIAL.has(key):
 		return SPECIAL[key].duplicate()
-	if key.get_slice("/", 0) in CLEARED:
+	var address := key.get_slice("/", 0)
+	if address in CLEARED or address in ["-17,-45", "102,156", "-78,294"]:
 		return {}
 	var rng := RandomNumberGenerator.new()
-	rng.seed = world_seed ^ key.hash()
-	var name := key.get_slice("/", 1)
-	var contents := {}
-	if name == "Medical case":
-		return {"bandage": 1} if rng.randf() < .83 else {}
-	if rng.randf() > .69:
-		return contents
-	if name == "Nightstand" and rng.randf() < .2:
+	rng.seed = world_seed ^ address.hash()
+	var design := -1
+	for lot in Atlas.LOTS:
+		if "%d,%d" % [lot[0], lot[1]] == address:
+			design = lot[3]
+			break
+	var chance := rng.randf()
+	var slot := ""
+	match design:
+		0, 1, 2:
+			if chance < .52:
+				slot = HOME_SLOTS[rng.randi_range(0, HOME_SLOTS.size() - 1)]
+		3:
+			if chance < .88:
+				slot = "Produce crate" if rng.randf() < .5 else "Refrigerator"
+		4:
+			if chance < .66:
+				slot = "Medical case"
+		5:
+			if chance < .46:
+				slot = "Parcel bin" if rng.randf() < .5 else "Front desk"
+		6:
+			if chance < .44:
+				slot = "Camp trunk"
+	if slot == "" or slot != key.get_slice("/", 1):
+		return {}
+	if slot == "Medical case" or (slot == "Nightstand" and rng.randf() < .24):
 		return {"bandage": 1}
-	var pool: Array = POOLS.get(name, ["bar", "water", "beans"])
-	for i in 2 if rng.randf() < .23 else 1:
-		var item: String = pool[rng.randi_range(0, pool.size() - 1)]
-		contents[item] = contents.get(item, 0) + 1
-	return contents
+	var pool: Array = POOLS.get(slot, ["water", "bar"])
+	var item: String = pool[rng.randi_range(0, pool.size() - 1)]
+	return {item: 1}
 
 
 func collect(key: String, item: String) -> void:
@@ -128,7 +150,6 @@ func save() -> bool:
 		"hours": hours,
 		"discoveries": discovered,
 		"flashlight": flashlight,
-		"stamina": stamina,
 		"crouched": crouched,
 		"hp": vitals,
 		"bag": bag,
@@ -163,11 +184,10 @@ func restore() -> bool:
 		data = _read(BACKUP)
 	if data.is_empty():
 		return false
-	from_flat_world = data.version == 1
+	needs_settle = data.version < VERSION
 	hours = data.get("hours", 17.0)
 	discovered = data.get("discoveries", {})
 	flashlight = data.get("flashlight", false)
-	stamina = data.get("stamina", 100.0)
 	crouched = data.get("crouched", false)
 	vitals = data.hp
 	bag = data.bag
@@ -200,18 +220,14 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") not in [1, VERSION]:
+	if not d is Dictionary or d.get("version") not in [1, 2, VERSION]:
 		return {}
-	if d.version == VERSION:
+	if d.version >= 2:
 		if not d.get("hours") is float or not is_finite(d.hours) or d.hours < 0:
 			return {}
 		if not d.get("discoveries") is Dictionary or not d.get("flashlight") is bool:
 			return {}
-		if (
-			not d.get("stamina") is float
-			or not is_finite(d.stamina)
-			or not d.get("crouched") is bool
-		):
+		if not d.get("crouched") is bool:
 			return {}
 	if not d.get("seed") is int or not d.get("panels") is int or d.panels < 0 or d.panels > 3:
 		return {}

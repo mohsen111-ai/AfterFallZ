@@ -13,7 +13,12 @@ LENGTHS = {
     "TrafficCone": .72, "BasicCar": 4.34,
 }
 SHIRTS = {
-    "Male_Casual": (.098, .16, .19),
+    "Male_Casual": (.074, .17, .27),
+    "Male_Suit": (.045, .05, .058),
+    "Female_Alternative": (.068, .11, .086),
+    "Female_Dress": (.14, .05, .14),
+    "Female_TankTop": (.56, .46, .31),
+    "Male_Shirt": (.45, .38, .24),
     "Female_Casual": (.26, .081, .038),
     "Male_LongSleeve": (.18, .15, .09),
 }
@@ -23,7 +28,24 @@ BUS_COLORS = {
 }
 
 
-def pose(scene, name):
+# Offsets in degrees around each joint in the ground plane. Preserve the
+# authored rig weights and bend directions. Each entry is a separate pose.
+POSES = [
+    (0, 0, 0, 0, 6), (12, 86, -8, -22, -11),
+    (32, 124, -28, -118, 8), (-49, 44, -15, -101, -17),
+    (19, 108, 48, -55, 19), (36, 114, 2, -5, -16),
+    (-14, 55, -22, -104, 6), (13, 83, 14, -77, 17),
+]
+# Abduction around each hip. Move the IK target with the foot so leg
+# lengths and the height of the knees above the floor stay consistent.
+STANCE = [(3, 18), (24, 4), (5, 5), (8, 26), (15, 9), (2, 3), (22, 14), (5, 12)]
+ALT_FABRIC = [
+    (.24, .083, .042), (.048, .082, .102), (.148, .20, .24), (.16, .17, .08),
+    (.05, .17, .145), (.23, .11, .06), (.28, .24, .12), (.08, .13, .17),
+]
+
+
+def pose(scene, name, alternate):
     if name not in SHIRTS:
         scene.frame_set(1)
         return
@@ -33,14 +55,29 @@ def pose(scene, name):
     rig.animation_data.use_nla = False
     scene.frame_set(int(death.frame_range[1]))
     rig.animation_data_clear()
-    for key, angle in [("UpperArm.L", .23), ("UpperArm.R", -.34), ("Head", .21)]:
-        bone = rig.pose.bones.get(key)
-        if bone and name != "Male_Casual":
-            rotation = -angle if name == "Female_Casual" else angle
-            bone.rotation_quaternion.rotate(Matrix.Rotation(rotation, 3, "Y"))
+    index = list(SHIRTS).index(name)
+    offsets = POSES[(index + (3 if alternate else 0)) % len(POSES)]
+    bones = ["UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R", "Head"]
+    world = rig.matrix_world.copy()
+    left, right = STANCE[(index + (5 if alternate else 0)) % len(STANCE)]
+    for side, angle in (("L", -left), ("R", right)):
+        center = Matrix.Translation(world @ rig.pose.bones["UpperLeg." + side].head)
+        rotation = Matrix.Rotation(math.radians(angle), 4, "Z")
+        for control in ("Foot.", "PoleTarget."):
+            bone = rig.pose.bones[control + side]
+            matrix = world @ bone.matrix
+            bone.matrix = world.inverted() @ center @ rotation @ center.inverted() @ matrix
+        scene.view_layers[0].update()
+    for key, degrees in zip(bones, offsets):
+        bone = rig.pose.bones[key]
+        matrix = world @ bone.matrix
+        center = Matrix.Translation(matrix.translation)
+        rotation = Matrix.Rotation(math.radians(degrees), 4, "Z")
+        bone.matrix = world.inverted() @ center @ rotation @ center.inverted() @ matrix
+        scene.view_layers[0].update()
 
 
-def palette(name, material):
+def palette(name, material, alternate):
     if not material:
         return (.3, .24, .2)
     color = material.diffuse_color[:3]
@@ -50,12 +87,19 @@ def palette(name, material):
                 color = node.inputs[0].default_value[:3]
     if name == "Bus":
         return BUS_COLORS.get(material.name, color)
-    if material.name.startswith("Shirt"):
-        return SHIRTS[name]
+    if name in SHIRTS:
+        if material.name.startswith(("Shirt", "Dress", "Jacket", "LightJacket")):
+            return ALT_FABRIC[list(SHIRTS).index(name)] if alternate else SHIRTS[name]
+        if material.name.startswith("Pants") and alternate:
+            return (.11, .092, .066)
+        if name == "Female_Alternative" and material.name == "Hair":
+            return (.092, .039, .013)
+        if alternate and material.name.startswith("Hair"):
+            return (.03, .023, .018)
     return color
 
 
-def triangles(scene, name):
+def triangles(scene, name, alternate):
     scene.view_layers[0].update()
     graph = bpy.context.evaluated_depsgraph_get()
     for source in scene.objects:
@@ -67,7 +111,7 @@ def triangles(scene, name):
         mirrored = obj.matrix_world.to_3x3().determinant() < 0
         for tri in mesh.loop_triangles:
             material = mesh.materials[tri.material_index] if mesh.materials else None
-            color = palette(name, material)
+            color = palette(name, material, alternate)
             points = [obj.matrix_world @ mesh.vertices[i].co for i in tri.vertices]
             if name == "BasicCar":
                 if "Wheels" in source.name:
@@ -87,12 +131,12 @@ def bounds(tris):
     return [Vector(fn(p[i] for p in vertices) for i in range(3)) for fn in (min, max)]
 
 
-def convert(source):
+def convert(source, alternate=False):
     name = source.stem.replace(" ", "")
     bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False, use_scripts=False)
     scene = bpy.context.scene
-    pose(scene, name)
-    tris = list(triangles(scene, name))
+    pose(scene, name, alternate)
+    tris = list(triangles(scene, name, alternate))
     animal = name in ("Wolf", "RedFox")
     if animal:
         lo, hi = bounds(tris)
@@ -100,14 +144,18 @@ def convert(source):
         turn = Matrix.Rotation(math.pi / 2, 3, "Y" if size.x < size.y else "X")
     elif name == "Bus":
         turn = Matrix.Rotation(math.pi / 2, 3, "Z") @ Matrix.Rotation(.17, 3, "X")
-    if animal or name == "Bus":
+    elif name in SHIRTS:
+        index = list(SHIRTS).index(name)
+        turn = Matrix.Rotation(math.pi if ((index % 2 == 0) == alternate) else 0, 3, "Y")
+    if animal or name == "Bus" or name in SHIRTS:
         tris = [([turn @ p for p in points], color) for points, color in tris]
     lo, hi = bounds(tris)
-    scale = LENGTHS.get(name, 1.81) / max(hi - lo)
+    length = 1.71 if name.startswith("Female") else 1.83
+    scale = LENGTHS.get(name, length) / max(hi - lo)
     pivot = (lo + hi) / 2
     pivot.z = lo.z
     # Godot uses clockwise front faces and Y up. Export positions and RGB8.
-    with open(name + ".bin", "wb") as stream:
+    with open(name + ("_B" if alternate else "") + ".bin", "wb") as stream:
         for points, color in tris:
             rgb = [int(222 * max(0, min(1, v)) ** .46) for v in color]
             for point in reversed(points):
@@ -122,3 +170,5 @@ def convert(source):
 if __name__ == "__main__":
     for path in sorted((Path.cwd() / "models").glob("*.blend")):
         convert(path)
+        if path.stem in SHIRTS:
+            convert(path, True)

@@ -167,11 +167,8 @@ func _convoy() -> void:
 	var bus := Vector3(2.2, -.19, -61)
 	_art.stamp("Bus", bus, 1, -.32)
 	_solid(bus, Vector3(2.8, 3.4, 8.25), -.32)
-	_art.stamp("BasicCar", Vector3(-1.9, 0, -66), 1, 1.07)
-	_solid(Vector3(-1.9, 0, -66), Vector3(2, 1.58, 4.28), 1.07)
 	for i in 6:
 		_art.stamp("TrafficCone", Vector3(-2.5 + .67 * i, .01, -53 - i * .52), .9)
-	_details.fallen("Male_LongSleeve", Vector3(-.81, .018, -59), .33)
 	_cache(Vector3(3.62, .012, -55.56), "bus/Driver’s satchel", -.7)
 	_note(Vector3(2.1, 0, -54.94), "bus")
 	for i in 24:
@@ -181,12 +178,9 @@ func _convoy() -> void:
 
 func _clinic_route() -> void:
 	_large = true
-	_small = true
 	var p := Vector3(-17, 0, -103)
 	_art.stamp("Ambulance", p, 1, 1.27)
 	_solid(p, Vector3(2.65, 2.61, 5.26), 1.27)
-	_details.fallen("Female_Casual", Vector3(-21, .015, -103), -.87)
-	_details.fallen("Male_Casual", Vector3(-11, .015, -101.8), 1.69)
 	for i in 4:
 		_art.stamp("TrafficCone", Vector3(-12 + i * 1.21, .01, -103), 1)
 

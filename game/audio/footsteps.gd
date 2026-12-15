@@ -1,7 +1,9 @@
 ## Licensed field samples, loaded once. Each surface shuffles without repeats.
 extends RefCounted
 
-const COUNTS := {"asphalt": 6, "concrete": 5, "wood": 5, "grass": 5, "gravel": 6, "water": 3}
+const COUNTS := {
+	"asphalt": 6, "concrete": 5, "wood": 5, "grass": 5, "gravel": 6, "water": 3, "splash": 4
+}
 var _clips := {}
 var _last := {}
 

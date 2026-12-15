@@ -30,7 +30,6 @@ var conditions := "Clear"
 var notice := ""
 var goal := Vector3.ZERO
 var reachable := false
-var _last_stamina := -1
 var _minute := -1
 var _last_vitals := Vector3.ZERO
 var _owners := {}
@@ -260,14 +259,12 @@ func _process(_delta: float) -> void:
 		_measure(Time.get_ticks_usec())
 	if (
 		_last_count != completed
-		or _last_stamina != ceili(walker.stamina)
 		or _minute != int(run.hours * 60)
 		or reachable != _last_reachable
 		or (goal.is_finite() and _last_view != walker.camera.global_transform)
 		or _last_vitals != run.vitals.ceil()
 	):
 		_last_vitals = run.vitals.ceil()
-		_last_stamina = ceili(walker.stamina)
 		_minute = int(run.hours * 60)
 		_last_view = walker.camera.global_transform
 		_last_count = completed
@@ -399,9 +396,6 @@ func _objective() -> void:
 		22,
 		WHITE
 	)
-	if walker.stamina < 99.8:
-		draw_rect(Rect2(mid - 96, size.y - 59, 192, 8), INK)
-		draw_rect(Rect2(mid - 96, size.y - 59, walker.stamina * 1.92, 8), AMBER)
 	var panel := Vector2(48, 32)
 	draw_rect(Rect2(panel, Vector2(314, 118)), INK)
 	draw_rect(Rect2(panel, Vector2(4, 118)), AMBER)

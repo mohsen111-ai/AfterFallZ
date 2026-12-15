@@ -51,6 +51,19 @@ func beam(a: Vector3, b: Vector3, radius: float, color: Color, top := -1.0, side
 		tri(a, a + u * radius, a + v * radius, color)
 
 
+# Baked falloff for furniture, ceiling beams and floorboards. Work runs
+# once per reusable layout and gives the flashlight a darker backdrop.
+func bake_indirect() -> void:
+	for i in _vertices.size():
+		var p := _vertices[i]
+		var wall := smoothstep(3.68, 4.98, maxf(absf(p.x), absf(p.z)))
+		var window := smoothstep(1.1, 4.6, absf(p.x)) * (1 - smoothstep(.25, 2.35, absf(p.z - 2.2)))
+		var entrance := smoothstep(.1, 4.8, p.z) * (1 - smoothstep(.8, 4.6, absf(p.x)))
+		var gain := .73 - .17 * wall + .25 * window + .26 * entrance
+		gain -= .09 * (1 - smoothstep(.02, .5, p.y))
+		_colors[i] *= Color(gain, gain * .98, gain * .96)
+
+
 func mesh(lit := true, double_sided := false) -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
@@ -144,16 +157,17 @@ func supply(p: Vector3, yaw: float, key: String) -> Vector3:
 
 func fallen(key: String, p: Vector3, yaw: float) -> void:
 	stamp(key, p, 1, yaw)
-	var center := p + Vector3.UP * .005
-	for i in 9:
-		var a := TAU * i / 9.0
-		var b := TAU * (i + 1) / 9.0
-		tri(
-			center,
-			center + Vector3(cos(a) * .44, 0, sin(a) * .32),
-			center + Vector3(cos(b) * .44, 0, sin(b) * .32),
-			Color("552e25")
-		)
-	for i in 5:
-		var at := center + Vector3(cos(i * 3.6) * .56, 0, sin(i * 3.6) * .47)
+	stain(p + Vector3.UP * .006, .25)
+
+
+func stain(center: Vector3, radius: float) -> void:
+	var last := center + Vector3.RIGHT * radius
+	for i in range(1, 15):
+		var angle := TAU * i / 14
+		var size := radius * (1 + .17 * sin(angle * 5.) + .09 * sin(angle * 3.))
+		var point := center + Vector3(cos(angle), 0, sin(angle) * .72) * size
+		tri(center, last, point, Color("4b2923"))
+		last = point
+	for i in 4:
+		var at := center + Vector3(cos(i * 3.6) * 1.28, 0, sin(i * 3.6) * 1.17) * radius
 		tri(at, at + Vector3(.04, 0, -.03), at + Vector3(.056, 0, .04), Color("552d24"))

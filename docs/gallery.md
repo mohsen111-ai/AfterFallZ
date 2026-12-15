@@ -1,0 +1,35 @@
+# AfterFallZ 0.2.2 · Mercy Pass and Alder Creek
+
+These in-game views were captured on desktop in Godot 4.6.3 with the Mobile renderer, Medium quality and the HUD hidden. Select an image to see it at full size.
+
+## Along Highway 17
+
+| Conquer ’89 at Mercy Pass | Doutrive ’78 on the shoulder |
+|---|---|
+| ![Blue pickup at the gas station](gallery/highway.webp) | ![Weathered red pickup along the highway](gallery/pickup.webp) |
+| **Bokaroo ’67** | **Shvan ’92** |
+| ![Yellow SUV in the road](gallery/convoy.webp) | ![White van outside the market](gallery/van.webp) |
+
+The four parked vehicles are adapted from models by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [asset register](assets.md) for original models, modifications and other credits.
+
+## Around the neighborhood
+
+| Hip roof and front porch | Boarded loft |
+|---|---|
+| ![Blue house with a low roof](gallery/slate.webp) | ![Tall blue house with boarded upper windows](gallery/loft.webp) |
+| **Converted workshop** | **Bay window** |
+| ![Red house with a sloping roof](gallery/workshop.webp) | ![Yellow bungalow with a projecting bay](gallery/bay.webp) |
+
+## Inside the same house
+
+| Daylight | Flashlight after dark |
+|---|---|
+| ![Daylight in the kitchen and living room](gallery/inside.webp) | ![The same room lit by flashlight](gallery/night.webp) |
+
+## Beyond town
+
+| Water tower overlook | Forest hillside |
+|---|---|
+| ![Town and water tower seen through the trees](gallery/woods.webp) | ![Tree-lined slope in evening light](gallery/hill.webp) |
+| **Mill Pond** | **Lake Gray** |
+| ![Ripples at the edge of the pond](gallery/bank.webp) | ![Looking across the lake toward the misty shore](gallery/lake.webp) |

@@ -36,8 +36,8 @@ func _initialize() -> void:
 		kit.create_item(id)
 		kit.set_item_name(id, file.get_basename())
 		kit.set_item_mesh(id, mesh)
-	if kit.get_item_list().size() != 9:
-		push_error("Expected all nine meshes")
+	if kit.get_item_list().size() != 22:
+		push_error("Expected all 22 meshes")
 		quit(1)
 		return
 	quit(ResourceSaver.save(kit, "res://valley.res", ResourceSaver.FLAG_COMPRESS))

@@ -22,10 +22,14 @@ var _shell := Geometry.new()
 var _inside := Geometry.new()
 var _body: StaticBody3D
 var _design := 0
+var _style := 0
 
 
 func build(design: int) -> void:
-	_design = design if design < 7 else 2
+	_style = design
+	_design = design - 8 if design >= 8 else mini(design, 6)
+	if design == 7:
+		_design = 2
 	_body = StaticBody3D.new()
 	add_child(_body)
 	if design == 6:
@@ -35,11 +39,13 @@ func build(design: int) -> void:
 		_decay()
 		if design == 7:
 			_ruin()
-		elif design < 3:
+		elif _design < 3:
 			_home()
 		else:
 			_shop()
 	_shell.bake(self, true, true, 168)
+	if design != 6:
+		_inside.bake_indirect()
 	_inside.bake(self, true, false, 46)
 	# Only mesh resources are needed after baking the reusable design.
 	_shell = null
@@ -83,15 +89,21 @@ func _prop(key: String, foot: Vector3, factor: float, angle := 0.0, cache := "")
 		shape.set_meta("cache", cache)
 
 
+func _paint() -> Color:
+	if _style >= 8:
+		return [Color("6a7477"), Color("78412e"), Color("51667a")][_style - 8]
+	return PAINT[_design]
+
+
 func _walls() -> void:
-	var paint: Color = PAINT[_design]
+	var paint: Color = _paint()
 	# Timber shell, sun-bleached siding, cut-out entrance and boarded windows.
 	_shell.box(Vector3(0, -.055, 0), Vector3(10.2, .14, 10.2), WOOD)
 	_shell.box(Vector3(0, 3.24, 0), Vector3(10.6, .22, 10.6), IRON)
 	_wall(Vector3(0, 1.6, -5), Vector3(10, 3.2, .18), paint)
 	_wall(Vector3(0, 2.82, 5), Vector3(10, .76, .18), paint)
 	for side in [-1, 1]:
-		_wall(Vector3(5 * side, 1.6, 0), Vector3(.2, 3.2, 10.1), paint)
+		_side_window(side, paint)
 		_wall(Vector3(3 * side, .51, 5), Vector3(4, 1.02, .18), paint)
 		_wall(Vector3(1.44 * side, 1.73, 5), Vector3(.88, 1.42, .18), paint)
 		_wall(Vector3(4.54 * side, 1.73, 5), Vector3(.92, 1.42, .18), paint)
@@ -100,7 +112,7 @@ func _walls() -> void:
 			_shell.box(Vector3(3 * side, y, 5), Vector3(2.5, .12, .37), TRIM)
 		for x in [1.88, 3, 4.08]:
 			_shell.box(Vector3(x * side, 1.73, 5), Vector3(.09, 1.45, .25), TRIM)
-		for i in 1 + (_design + int(side) + 1) % 3:
+		for i in 0 if _style in [1, 8] and side > 0 else 1 + (_style + int(side) + 1) % 3:
 			_shell.box(
 				Vector3(3 * side, 1.33 + i * .39, 5.19),
 				Vector3(2.67, .16, .055),
@@ -113,32 +125,37 @@ func _walls() -> void:
 				Vector3(.13, 3.2 if x > 2 else 2.5, .28),
 				TRIM
 			)
-		_shell.box(Vector3(4.89 * side, 1.53, 0), Vector3(.03, 3.06, 9.84), PLASTER)
 		_shell.box(Vector3(4.85 * side, .13, 0), Vector3(.1, .24, 9.83), WOOD)
 		for i in 12:
+			if i in range(4, 10) or _style in [2, 10]:
+				continue
 			_shell.box(
 				Vector3(5.105 * side, .19 + .26 * i, 0),
 				Vector3(.022, .032, 10.04),
 				paint.darkened(.18)
 			)
 		_shell.box(Vector3(side * 3, .5, 5.105), Vector3(4, .17, .05), paint.darkened(.24))
-	_shell.box(Vector3(0, 1.52, -4.89), Vector3(9.8, 3.04, .03), PLASTER)
+	_inside.box(Vector3(0, 1.52, -4.89), Vector3(9.8, 3.04, .03), PLASTER)
 	_shell.box(Vector3(0, 2.45, 5), Vector3(2.22, .16, .31), TRIM)
 	# Hand-laid boards and exposed beams.
+	var wood: Color = [Color("976c49"), Color("816b55"), Color("95775b")][_design % 3]
 	for i in 25:
-		_inside.box(
-			Vector3(-4.8 + i * .4, .015, 0),
-			Vector3(.393, .016, 9.8),
-			Color("806047").darkened(.028 * ((i * 7) % 5))
-		)
+		for j in 7:
+			var center := Vector3(-4.8 + i * .4, .023, -4.2 + j * 1.4)
+			var along := Vector3.FORWARD * .7
+			var across := Vector3.RIGHT * .197
+			_inside.quad(
+				center - across - along,
+				center - across + along,
+				center + across + along,
+				center + across - along,
+				wood.darkened(.025 * ((i * 7 + j) % 5))
+			)
 	for i in 6:
 		_inside.box(Vector3(0, 3.04, 2 * i - 4.97), Vector3(9.86, .21, .16), WOOD)
 	_shell.box(Vector3(0, .005, 7.65), Vector3(2.24, .026, 5.3), Color("91846c"))
 	_shell.box(Vector3(0, .03, 5.49), Vector3(1.62, .03, .72), WOOD)
-	for side in [-1, 1]:
-		_wall(Vector3(side * 4.26, 1.39, 6.6), Vector3(.17, 2.78, .17), WOOD)
-	_shell.box(Vector3(0, 2.78, 5.97), Vector3(9.1, .16, 2.47), IRON, Basis(Vector3.RIGHT, .077))
-	_shell.box(Vector3(0, 2.66, 7.16), Vector3(9.12, .18, .16), TRIM)
+	_porch()
 	_shell.stamp("plant_bushDetailed", Vector3(5.03, 0, 5.74), 2.24)
 	_shell.stamp("plant_bushDetailed", Vector3(-3.28, 0, 5.55), 1.58)
 	# An abandoned yard with a gap at the lane.
@@ -239,28 +256,216 @@ func _ruin() -> void:
 		_inside.box(p, Vector3(.43, .08, .89), IRON.darkened(.42), Basis(Vector3.UP, i))
 
 
-func _home() -> void:
+func _side_window(side: int, paint: Color) -> void:
+	var x := 5.0 * side
+	# Physical shell has a sill and lintel. Keep a thin pane across the opening.
+	_block(Vector3(x, 1.6, 0), Vector3(.20, 3.2, 10.1))
+	for part in [
+		Vector3(-2, 6, 1.6), Vector3(4.2, 1.6, 1.6), Vector3(2.2, 2.4, .62), Vector3(2.2, 2.4, 2.89)
+	]:
+		var h := 3.2 if part.z == 1.6 else (1.24 if part.z < 1 else .62)
+		var center := Vector3(x, part.z, part.x)
+		_shell.box(center, Vector3(.2, h, part.y), paint)
+		_inside.box(center - Vector3.RIGHT * side * .115, Vector3(.034, h, part.y), PLASTER)
+	for z in [1., 2.2, 3.4]:
+		_shell.box(Vector3(x, 1.91, z), Vector3(.32, 1.44, .1), TRIM)
+	for y in [1.24, 2.58]:
+		_shell.box(Vector3(x, y, 2.2), Vector3(.42, .12, 2.65), TRIM)
+	if _style in [0, 9]:
+		_shell.box(
+			Vector3(x + side * .16, 1.7, 2.2),
+			Vector3(.06, .21, 2.62),
+			WOOD,
+			Basis(Vector3.RIGHT, .21)
+		)
+
+
+func _porch() -> void:
+	if _style in [2, 9]:
+		_shell.box(Vector3(0, 2.83, 5.74), Vector3(3.4, .16, 1.91), IRON, Basis(Vector3.RIGHT, .16))
+		for side in [-1, 1]:
+			_shell.beam(
+				Vector3(side * 1.38, 2, 5.15), Vector3(side * 1.38, 2.66, 6.45), .091, WOOD, .08, 4
+			)
+			for edge in [-1, 1]:
+				var x: float = side * 3.0 + edge * 1.43
+				_shell.box(Vector3(x, 1.74, 5.17), Vector3(.47, 1.68, .13), IRON)
+				for i in 6:
+					_shell.box(Vector3(x, 1.14 + i * .22, 5.25), Vector3(.41, .048, .03), WOOD)
+		return
+	var rail := _style in [1, 8, 10]
+	var width := 10.45 if rail else 9.1
 	for side in [-1, 1]:
-		_shell.box(
-			Vector3(2.71 * side, 4.17, 0),
-			Vector3(5.76, .18, 11.06),
-			Color("493e38"),
-			Basis(Vector3.BACK, -side * .317)
-		)
-		_shell.tri(
-			Vector3(-5.26 * side, 3.24, 5 * side),
-			Vector3(0, 5.12, 5 * side),
-			Vector3(5.26 * side, 3.24, 5 * side),
-			PAINT[_design]
-		)
-		_shell.box(
-			Vector3(2.71 * side, 4.16, 5.54),
-			Vector3(5.77, .23, .14),
-			TRIM,
-			Basis(Vector3.BACK, -side * .317)
-		)
-	_shell.box(Vector3(-3.28, 4.33, -2.86), Vector3(.75, 3.1, .77), RUST)
-	_shell.box(Vector3(-3.28, 5.92, -2.86), Vector3(.93, .17, .96), IRON)
+		_wall(Vector3(side * 4.26, 1.39, 6.6), Vector3(.17, 2.78, .17), WOOD)
+		if rail:
+			_wall(Vector3(side * 2.84, .84, 6.6), Vector3(2.78, .12, .16), TRIM)
+			for x in [1.44, 4.26]:
+				_shell.box(Vector3(side * x, .51, 6.6), Vector3(.37, 1.02, .37), IRON)
+				_shell.box(Vector3(side * x, 1.87, 6.6), Vector3(.21, 1.72, .21), TRIM)
+			for j in 6:
+				_shell.box(
+					Vector3(side * (1.81 + .37 * j), .44, 6.6), Vector3(.063, .83, .065), WOOD
+				)
+	_shell.box(Vector3(0, 2.78, 5.97), Vector3(width, .16, 2.47), IRON, Basis(Vector3.RIGHT, .077))
+	_shell.box(Vector3(0, 2.66, 7.16), Vector3(width, .18, .16), TRIM)
+
+
+func _roof(paint: Color) -> void:
+	match _style:
+		1:
+			# Hipped slate roof with a short ridge and copper seams.
+			var peak := Vector3(2.3, 5.15, 0)
+			for side in [-1, 1]:
+				var a := Vector3(-5.55 * side, 3.33, 5.55 * side)
+				var b := Vector3(5.55 * side, 3.33, 5.55 * side)
+				var c := Vector3(5.55 * side, 3.33, -5.55 * side)
+				var right := Vector3(peak.x * side, peak.y, 0)
+				var left := Vector3(-peak.x * side, peak.y, 0)
+				_shell.quad(a, left, right, b, IRON)
+				_shell.tri(b, right, c, IRON.lightened(.06))
+				_shell.beam(a, left, .07, WOOD)
+				_shell.beam(b, right, .07, WOOD)
+				_shell.beam(a, b, .115, TRIM, .115, 4)
+		2, 10:
+			# Raised boarded loft or a low concrete roof with a parapet.
+			var top := 3.38
+			if _style == 10:
+				_shell.box(Vector3(0, 4.51, -.67), Vector3(9.93, 2.55, 8.6), paint.darkened(.19))
+				for x in [-3.15, 0, 3.15]:
+					_shell.box(Vector3(x, 4.57, 3.67), Vector3(1.92, 1.54, .15), TRIM)
+					_shell.box(Vector3(x, 4.57, 3.76), Vector3(1.71, 1.34, .06), Color("273039"))
+					for i in 3:
+						_shell.box(
+							Vector3(x, 4.16 + i * .39, 3.86),
+							Vector3(2.05, .23, .08),
+							WOOD,
+							Basis(Vector3.BACK, .17 * sin(x + i))
+						)
+				top = 5.81
+				_shell.box(Vector3(0, top, -.67), Vector3(10.4, .24, 8.96), IRON)
+			else:
+				for side in [-1, 1]:
+					_shell.box(Vector3(0, 3.54, side * 5.1), Vector3(10.35, .43, .23), paint)
+					_shell.box(Vector3(5.1 * side, 3.54, 0), Vector3(.23, .43, 10.3), paint)
+					_shell.box(Vector3(0, 3.78, side * 5.1), Vector3(10.55, .09, .31), WOOD)
+				_shell.box(Vector3(2.4, 3.87, 1.72), Vector3(2.33, 1.11, 1.76), IRON)
+				for i in 5:
+					_shell.box(
+						Vector3(2.4, 3.54 + i * .15, 2.62),
+						Vector3(2.04, .064, .08),
+						TRIM.darkened(.36)
+					)
+			_shell.beam(Vector3(-3, top, -1), Vector3(-3, top + 3.1, -1), .056, IRON)
+			for i in 4:
+				_shell.box(Vector3(-3, top + 2 + i * .32, -1), Vector3(1.72, .043, .05), IRON)
+		9:
+			_shell.box(
+				Vector3(0, 4.33, 0),
+				Vector3(11.44, .22, 11.25),
+				RUST.darkened(.25),
+				Basis(Vector3.RIGHT, .19)
+			)
+			_shell.box(Vector3(0, 4.24, -4.98), Vector3(10, 2, .21), paint)
+			for side in [-1, 1]:
+				_shell.tri(
+					Vector3(5 * side, 3.28, 5 * side),
+					Vector3(5 * side, 5.29, -5),
+					Vector3(5 * side, 3.28, -5 * side),
+					paint
+				)
+			for i in 15:
+				_shell.box(
+					Vector3(i * .78 - 5.46, 4.44, 0),
+					Vector3(.071, .06, 11.25),
+					IRON,
+					Basis(Vector3.RIGHT, .19)
+				)
+		_:
+			var angle := .54 if _style == 8 else .317
+			var rise := tan(angle) * 2.71
+			for side in [-1, 1]:
+				var tilt := Basis(Vector3.BACK, -side * angle)
+				var center := Vector3(2.71 * side, 3.32 + rise, 0)
+				var width := 5.51 / cos(angle)
+				_shell.box(
+					center,
+					Vector3(width, .18, 11.06),
+					Color("493e38") if _style == 0 else IRON,
+					tilt
+				)
+				_shell.tri(
+					Vector3(-5.32 * side, 3.24, 5 * side),
+					Vector3(0, 3.32 + 2 * rise, 5 * side),
+					Vector3(5.32 * side, 3.24, 5 * side),
+					paint
+				)
+				_shell.box(center + Vector3.BACK * 5.54, Vector3(width, .23, .14), TRIM, tilt)
+			if _style == 8:
+				_shell.box(Vector3(0, 4.63, 5.12), Vector3(1.65, 1.42, .2), TRIM)
+				for i in 6:
+					_shell.box(Vector3(0, 4.16 + i * .19, 5.24), Vector3(1.39, .124, .08), IRON)
+			_shell.box(Vector3(-3.28, 4.33, -2.86), Vector3(.75, 3.1, .77), RUST)
+			_shell.box(Vector3(-3.28, 5.92, -2.86), Vector3(.93, .17, .96), IRON)
+
+
+# Vary the footprint beyond the common 10 m core without moving saved furniture.
+func _extensions(paint: Color) -> void:
+	match _style:
+		1, 10:
+			# Open lean-to and a stack of split timber against one side.
+			var side := 1 if _style == 1 else -1
+			var tone := WOOD if _style == 1 else IRON
+			_shell.box(
+				Vector3(side * 6.39, 2.84, 1.46),
+				Vector3(3.13, .16, 8.54),
+				tone,
+				Basis(Vector3.BACK, -side * .2)
+			)
+			for z in [-2.48, 1.36, 5.28]:
+				_wall(Vector3(side * 7.6, 1.28, z), Vector3(.21, 2.56, .21), WOOD)
+				_shell.beam(Vector3(side * 7.6, 1.97, z), Vector3(side * 6.65, 2.77, z), .086, WOOD)
+			_shell.box(Vector3(side * 7.6, 2.45, 1.38), Vector3(.21, .22, 8.3), tone)
+			for i in 7:
+				_shell.box(
+					Vector3(side * 6.34, .22 + i * .29, -2.48), Vector3(2.56, .22, .09), tone
+				)
+			_shell.stamp("log_stack", Vector3(side * 6.38, .02, -.88), 2.22, PI / 2)
+		2:
+			# A projecting bay with a recessed frame and a boarded side.
+			_wall(Vector3(-3, .56, 5.58), Vector3(3.24, 1.12, 1.16), paint.darkened(.22))
+			_shell.box(Vector3(-3, 2.64, 5.62), Vector3(3.5, .19, 1.44), IRON)
+			for i in 4:
+				_shell.box(Vector3(-4.54 + i * 1.03, 1.83, 6.09), Vector3(.12, 1.43, .12), TRIM)
+			for i in 3:
+				_shell.box(Vector3(-4.55, 1.29 + i * .41, 5.58), Vector3(.11, .22, 1.04), WOOD)
+			_shell.box(Vector3(-3, 1.12, 6.17), Vector3(3.46, .11, .28), TRIM)
+		8:
+			# Tall exterior masonry chimney with alternating stone courses.
+			_wall(Vector3(-5.61, 1.85, -1.58), Vector3(1.31, 3.7, 2.12), IRON)
+			_shell.box(Vector3(-5.62, 4.48, -1.58), Vector3(.84, 3.04, 1.32), RUST)
+			for i in 10:
+				_shell.box(
+					Vector3(-5.61, .18 + i * .36, -1.58),
+					Vector3(1.35, .27, 2.18),
+					Color("706258").darkened(.06 * (i % 3))
+				)
+			_shell.box(Vector3(-5.62, 6.03, -1.58), Vector3(1.09, .19, 1.58), TRIM)
+		9:
+			# A former workshop. One closed, corrugated service bay.
+			_wall(Vector3(3.08, 1.37, 5.36), Vector3(3.66, 2.71, .12), IRON)
+			for i in 13:
+				_shell.box(
+					Vector3(3.08, .16 + i * .2, 5.46),
+					Vector3(3.45, .16, .12),
+					Color("5e6764").darkened(i * .016)
+				)
+			_shell.box(Vector3(3.08, .54, 5.54), Vector3(.62, .08, .08), WOOD)
+			_shell.box(Vector3(3.08, 2.82, 5.42), Vector3(3.91, .21, .59), WOOD)
+
+
+func _home() -> void:
+	_roof(_paint())
+	_extensions(_paint())
 	_shell.stamp("log_stack", Vector3(3, .01, 5.82), 2.48, PI / 2)
 	var side := -1 if _design == 1 else 1
 	# Family photographs above the desk. The cracked frames differ across homes.

@@ -1,8 +1,8 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.2.1** is the Phase 2 world preview, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.2.2** is the source-only Phase 2 world update, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[Download the 0.2.1 ARM64 preview APK](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/refs/heads/downloads/AfterFallZ-0.2.1-arm64.apk) · [SHA-256 checksums](https://github.com/mohsen111-ai/AfterFallZ/blob/downloads/SHA256SUMS)
+[View the 0.2.2 screenshot gallery](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
@@ -10,7 +10,7 @@ Start at the roadside stop on Highway 17. Follow the diamond to the three electr
 
 The **1 × 1 km** district has 36 enterable buildings, including six stripped houses, plus eight tent camps. Look for the crash site between the red house and Alder Creek. Read the driver’s log by the bus, follow the river west of town or look northeast for the Relay 6 antenna. Places appear on your map as you discover them. The flooded farmhouse, deserted camp and old relay have more notes and supplies. There are fallen survivors in town and some homes, and dead animals in the woods.
 
-Water is shallow enough to wade through. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. Vehicles and bodies are scenery. Buildings reuse layouts. Living NPCs, infected, combat, swimming and water collection are still planned.
+Walk through the shallows and swim automatically in the river channel or Lake Gray. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. The Conquer, Doutrive, Shvan and Bokaroo are static scenery. Forty fallen survivors use sixteen pose and outfit combinations. Six home exteriors share the same ground-floor footprint. The boarded loft is inaccessible. Living NPCs, infected, combat and water collection are still planned.
 
 | Action | Touch | Desktop |
 |---|---|---|
@@ -31,15 +31,15 @@ Water is shallow enough to wade through. The roads cross the river on four bridg
 
 A full day lasts 48 minutes of active play, including about 16 minutes of night. New games start at 17:00. Clouds, rain, fog, daylight and ambient sound change over time. Rest at a dry bed after 18:00 or before 06:00 to wake at 06:30. Rest takes a little food and water. Powering the tower turns on nearby lights at night. Adjust Brightness in Settings.
 
-At rest, hunger and thirst increase at 12% of the walking rate. Sprinting uses 155% of the walking rate. Sprinting and jumping cost stamina, which returns while walking or resting. Crouching and wading slow movement. Freshly searched rooms can be empty. An ordinary furnished home typically holds about four items across five containers. Fresh rolls give at most one bandage per home. Look for red cases at clinics for a more reliable supply.
+At rest, hunger and thirst increase at 12% of the walking rate. Sprinting uses 155% of the walking rate. Sprinting and jumping have no stamina cost or cooldown. Crouching and wading slow movement. Each ordinary building now rolls zero or one item across all its containers. The first home guarantees one bottle of water. The marked special caches have one item apiece. Look for red cases at clinics for a more reliable supply.
 
 Food and water decline during play. An empty meter costs health. Eat beans or oat bars, drink water or juice, and use bandages to heal. Items stack without a weight limit in this preview. If you collapse, you wake at Mercy Pass with reduced vitals and keep your supplies. The backpack pauses time.
 
-**Continue** restores the single local save. Progress is saved every 30 seconds of play, after changes to supplies, on restoring a panel, on pause and when leaving play. Pause → Save Game makes a manual save. New Game asks before replacing the current run. A backup can recover an interrupted write. Settings and touch layout persist separately. Update over 0.2.0 to keep inventory, searched containers, progress, settings and location. The new terrain raises old positions above hills and moves a blocked spawn to a nearby opening. The new supply limits apply to fresh searches. Supplies in a backpack or a previously opened container keep their old quantities. Six stripped homes no longer have searchable furniture.
+**Continue** restores the single local save. Progress is saved every 30 seconds of play, after changes to supplies, on restoring a panel, on pause and when leaving play. Pause → Save Game makes a manual save. New Game asks before replacing the current run. A backup can recover an interrupted write. Settings and touch layout persist separately. Saves from 0.2.0 and 0.2.1 retain inventory, opened containers, progress and settings. The new terrain raises old positions above hills and moves a blocked spawn to a nearby opening. The new supply limits apply to fresh searches. Supplies in a backpack or a previously opened container keep their old quantities. Six stripped homes no longer have searchable furniture.
 
 ### Streaming
 
-The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per container and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
+The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
 
 ### Performance
 
@@ -55,7 +55,7 @@ The UI stays at the screen resolution. Medium and High use one shadow map with a
 
 ## Running and testing
 
-Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing, camera response, surface audio, performance diagnostics and preference reload. They also test real touch events for the backpack, persistence after reloading the scene, survival, backup recovery and streaming over the full district. The tests cover 500 loot seeds, save migration, obstructed spawns, sleep, weather, notes, wading and bridge decks. The grid sweep checks all building entrances by physics ray and checks that each location has distinct container keys.
+Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing, camera response, surface audio, performance diagnostics and preference reload. They also test real touch events for the backpack, persistence after reloading the scene, survival, backup recovery and streaming over the full district. The tests cover 500 loot seeds, save migration, obstructed spawns, sleep, weather, notes, wading and bridge decks. Run `tests/gallery.gd` the same way as the render probe below to regenerate the gallery in AFZ_REPORT. The grid sweep checks all building entrances by physics ray and checks that each location has distinct container keys.
 
 For a repeatable geometry comparison, run `XDG_DATA_HOME="$(mktemp -d)" godot --path game --script "$PWD/tests/render_probe.gd"` with a graphical display after import. The probe samples nine camera views on High. Set AFZ_REPORT to an existing directory to save the corresponding images. Use the same viewport size and renderer across builds. The probe measures geometry and draw calls. Measure frame rate on the phone.
 
@@ -67,8 +67,9 @@ At 1280 × 720 on Godot 4.6.3 Mobile with software Vulkan, the nine views averag
 | 0.1.1 | 52,203 | 9,515 | 29.9 |
 | 0.2.0 | 87,916 | 17,618 | 39.4 |
 | 0.2.1 | 93,961 | 16,143 | 52.0 |
+| 0.2.2 | 122,381 | 29,741 | 67.3 |
 
-The measurements cover the nine original station views. Device checks should include rain, night lighting and moving between cells as well.
+The measurements cover the nine original station views. In 0.2.2, using simplified tree shapes to cast shadows cut average shadow primitives from 61,647 to 29,741. The denser scenery still costs more to render than 0.2.1 and needs profiling on Android. Device checks should include rain, night lighting and moving between cells as well.
 
 For the ARM64 preview APK, install matching Android export templates, OpenJDK 17 or later and Android SDK platform-tools and build-tools 36.0.0. Set JAVA_HOME and ANDROID_HOME, then run `tools/android.sh`. Use the Godot editor's Android paths if existing editor settings point elsewhere. The script verifies signing, alignment, package identity, architecture, offline permissions and notices. It tests the packaged Godot resources on the host before publishing `build/AfterFallZ.apk`. Device testing is still required.
 
@@ -85,7 +86,7 @@ Android updates require the same certificate. For repeatable CI preview signing,
 1. Install on the Infinix GT 30 Pro and launch in airplane mode. Check landscape orientation, safe screen edges and audio.
 2. Move, look and jump together. Drag the controls in Settings. Complete the three boxes, including walking around the closed service shop.
 3. Enter a house, search a crate, mark a camp and exit the backpack. Switch apps while moving. Verify pause, fresh touch input on resume, Android Back and persisted settings after relaunch.
-4. Check dry and wet steps, crouch, sprint, stamina recovery and different interiors. Follow the road north and read the note. Check twilight, torch visibility, automatic lights after restoring power and sleeping at a dry bed.
+4. Check dry and wet steps, crouch, sprint, surface swimming and different interiors. Follow the road north and read the note. Check twilight, torch visibility, automatic lights after restoring power and sleeping at a dry bed.
 5. Save and relaunch. Check the container, inventory, vitals and waypoint. Record diagnostics on the highway, in town and in the trees, including after 30 minutes. Sixty FPS is a target.
 
 ## Project direction

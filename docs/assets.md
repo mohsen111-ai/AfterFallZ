@@ -27,7 +27,7 @@ The following static props are covered by [CC0 1.0](https://creativecommons.org/
 
 [The bake script](../tools/bake_kenney.gd) lists the exact models. To reproduce the library, place the four named Kit folders in an isolated Godot 4.6.3 project. Retain the subfolders `Models/GLTF format` for Furniture and Nature and `Models/GLB format` for Food and Survival, including both `Textures/colormap.png` files. Import with `godot --headless --import` and run the bake script with `godot --headless --script /absolute/path/to/tools/bake_kenney.gd` there. The script bakes the child transforms and muted palette into vertex colors and centers the floor pivots. Copy the generated `kenney.res` to `game/art/`. The game batches static props into shared surfaces. No external textures, animations, scripts or plug-ins are needed at runtime.
 
-The included mesh library has SHA-256 `6db726a391f52420c97d51151b9e3ee9a2795c09cbcc0589802f9315c811a265`.
+The original 0.2.0 mesh library has SHA-256 `6db726a391f52420c97d51151b9e3ee9a2795c09cbcc0589802f9315c811a265`.
 
 ### World additions in 0.2.1
 
@@ -46,15 +46,38 @@ Both CC BY recordings come from the [Cat5TV archive and license record](https://
 
 ### Rebuilding the static scenes
 
-Only the baked mesh library ships. Its SHA-256 is `1329daf29c0f2f6db102d9c6205132615cd832154fe3a01fc0b9602b6c3f0cf2`. The developer tools are optional. Normal Godot and Android builds need no Blender installation or external downloads for these models.
+The original 0.2.1 mesh library SHA-256 is `1329daf29c0f2f6db102d9c6205132615cd832154fe3a01fc0b9602b6c3f0cf2`. The developer tools are optional. Normal Godot and Android builds need no Blender installation or external downloads for these models.
 
-Use a separate, empty folder with a minimal Godot 4 project and a `models` subfolder. Copy only the following Blender files into `models` from the Quaternius archive.
+Use a separate, empty folder with a minimal Godot 4 project and a `models` subfolder. Copy the following Blender files and the five additional files listed under 0.2.2 into `models` from the Quaternius archive.
 
 - Animated Men Characters and Animated Women Characters (February 2019) supply Male_Casual, Male_LongSleeve and Female_Casual.
 - Animal Pack Vol.2 (July 2017) and Animals Pack (October 2016) supply Wolf and Red Fox.
 - Public Transport Pack (February 2017) and Basic Car Pack (January 2017) supply Ambulance, Bus, TrafficCone and BasicCar.
 
 Run Blender 4.3.2 with `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P /absolute/path/to/tools/pose_valley.py`. The script samples the final pose of each survivor's fall animation and exports static triangles. In the same staging directory, run `godot --headless --script /absolute/path/to/tools/bake_valley.gd` with Godot 4.6.3. Copy `valley.res` to `game/art/`. Keep the staging files outside the game project.
+
+### 0.2.2 district additions
+
+**Vehicles** by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) are used under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The four derived meshes in `game/art/vehicles` retain these terms. Keep the artist, titles, links, change notices and license with redistributions. These credits also appear in Settings → Credits. No endorsement is implied.
+
+The Sketchfab pages could not be reached directly from the build environment. We used the archived copies below, checked their Git blob IDs and verified the source IDs, creator and license in the glTF metadata or accompanying credits. The pinned links identify the exact copies used.
+
+| Original | Archived file and credit evidence | Changes before AfterFallZ |
+|---|---|---|
+| [Conquer ’89 Pickup](https://sketchfab.com/3d-models/conquer-89-pickup-low-poly-model-6c48c94be8974dc7a5932f697c0ba68f) | [distrito593-mundo-abierto](https://raw.githubusercontent.com/Paredesc-ops/distrito593-mundo-abierto.zip/748811ed7394a14b0ce10b6c266ce321ce94edcc/vehicles/conquer_89.glb.json), embedded GLB credit | Compressed and base64 wrapped |
+| [Doutrive ’78](https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a) | [portfolio-game](https://raw.githubusercontent.com/bhargavap21/portfolio-game/fcc2f1bf1bfab21f1490d7ec142383acf3e96b37/public/models/cars.glb), [credits](https://raw.githubusercontent.com/bhargavap21/portfolio-game/fcc2f1bf1bfab21f1490d7ec142383acf3e96b37/components/game/credits.json) | Modified and combined into a collection. Only the Doutrive body and wheels were extracted. |
+| [Bokaroo ’67](https://sketchfab.com/3d-models/bokaroo-67-low-poly-model-22015d1863d6455aa31cfd738b972c50) | [open-road](https://raw.githubusercontent.com/daranjacquet/open-road/bac75045391f6def3e2b83a8c297f1bbd9340dd1/art/sources/offroad/bokaroo_67.glb), [credits](https://raw.githubusercontent.com/daranjacquet/open-road/bac75045391f6def3e2b83a8c297f1bbd9340dd1/CREDITS.md) | Original Sketchfab GLB in the project's source archive |
+| [Shvan ’92](https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f) | [mellow-miles](https://raw.githubusercontent.com/haider-khalil/mellow-miles/b69a1b3a66f663167a9db69bcb93e3b163e22fab/assets/models/vehicles/shvan92.glb), [credits](https://raw.githubusercontent.com/haider-khalil/mellow-miles/b69a1b3a66f663167a9db69bcb93e3b163e22fab/assets/models/vehicles/CREDITS.md) | Compressed geometry and resized WebP textures |
+
+AfterFallZ centers and rotates each vehicle, simplifies the mesh, removes interior detail, adds an aged paint palette, bakes surface colors and merges the parts for mobile rendering. The four static models have 6,325–8,245 triangles each before Godot LOD generation. The original archives and tools are unnecessary at runtime.
+
+For an optional rebuild, use a separate directory. Decode the Conquer JSON field `b64` as `original.glb`. Save the remaining files as `cars.glb`, `bokaroo.glb` and `shvan.glb` respectively. Copy [the conversion script](../tools/bake_vehicles.mjs) into that directory. With Node 24, install `@gltf-transform/core@4.2.1`, `@gltf-transform/extensions@4.2.1`, `meshoptimizer@0.24.0` and `sharp@0.34.5` locally. Run `node bake_vehicles.mjs` and copy the four resulting `*-field.glb` files into `game/art/vehicles/`.
+
+**CC0 additions** use the same pinned sources and licenses recorded above.
+
+- Kenney Nature Kit 2.1 contributes another 14 meshes. The full selection is in [bake_kenney.gd](../tools/bake_kenney.gd). Current library SHA-256 `2fb414faefd2ae8422d10dca1f04f8e55a4dcfe2b7e3eeb6355343f9da30376b`.
+- The two Quaternius character packs add Male_Shirt, Male_Suit, Female_Dress, Female_TankTop and Female_Alternative. Include all five when following the staging instructions above. The updated Blender script varies joint and foot positions, orientation and clothing colors, producing two static poses for each of eight people. The 22-mesh library SHA-256 is `1f2ca2d82f82b50d267d4c3c6f68806a053d5cd757d7ddda8c8e60823d4e2205`.
+- The lavenderdotpet 40 CC0 Water Splash Slime SFX pack supplies splash_02, splash_03, splash_06 and splash_08. These were filtered, leveled and converted to 24 kHz mono WAV for water entry and swimming.
 
 ## Candidate library
 

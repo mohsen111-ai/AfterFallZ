@@ -235,6 +235,19 @@ func _credits() -> void:
 	info += "Crickets At Night by Mike Koenig, soundbible.com/365-Crickets-At-Night.html\n"
 	info += "Both field recordings converted, leveled and edited for playback.\n"
 	info += "CC BY 3.0 https://creativecommons.org/licenses/by/3.0/\n\n"
+	info += "Vehicle models by Daniel Zhabotinsky  /  https://sketchfab.com/DanielZhabotinsky\n"
+	info += "Creative Commons Attribution 4.0  /  https://creativecommons.org/licenses/by/4.0/\n"
+	info += "Adapted from archived GLBs. Simplified meshes, new colors and baked surface detail.\n"
+	var vehicles := {
+		"Conquer '89 Pickup": "6c48c94be8974dc7a5932f697c0ba68f",
+		"Doutrive '78": "30700a84311c4bea9ef722f0773ce92a",
+		"Bokaroo '67": "22015d1863d6455aa31cfd738b972c50",
+		"Shvan '92": "09d718c9cf72401b8534d265a06a803f"
+	}
+	for title in vehicles:
+		info += title + "  /  https://sketchfab.com/3d-models/" + vehicles[title] + "\n"
+	info += "Source adaptations from distrito593-mundo-abierto, portfolio-game, "
+	info += "open-road and mellow-miles. Full credits in docs/assets.md.\n\n"
 	for font in ["Anton", "BarlowCondensed"]:
 		info += FileAccess.get_file_as_string("res://fonts/" + font + "-OFL.txt") + "\n\n"
 	info += "Godot Engine\n" + Engine.get_license_text() + "\n"
