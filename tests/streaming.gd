@@ -34,10 +34,59 @@ func _check_routes(game, key: Vector2i) -> void:
 		_require(sweep[0] == 1, "Clear infected route from " + str(route[0]))
 
 
+# These are tests of the visible triangles. Physics already had solid walls
+# even when the upper and lower sections were missing from the screen.
+func _check_shells(land) -> void:
+	for style in land._designs.size():
+		if style == 6:
+			continue
+		var home: Node3D = land._designs[style]
+		var shell: MeshInstance3D = home.find_children("*", "MeshInstance3D", false, false)[0]
+		var triangles := shell.mesh.generate_triangle_mesh()
+		for side in [-1, 1]:
+			var through: Vector3 = Vector3.RIGHT * side * .3
+			for z in [-3.1, .6, 4.2]:
+				for y in [.72, 2.22, 2.92]:
+					var at := Vector3(5 * side, y, z)
+					_require(
+						not triangles.intersect_segment(at - through, at + through).is_empty(),
+						"Style %d is missing the wall at %s" % [style, at]
+					)
+			var glass := Vector3(5 * side, 2.17, 1.61)
+			_require(
+				triangles.intersect_segment(glass - through, glass + through).is_empty(),
+				"Side window remains open in style %d" % style
+			)
+	var pine: TriangleMesh = land._meshes.pine.generate_triangle_mesh()
+	for i in 8:
+		var p := Vector3(.73, 0, .09).rotated(Vector3.UP, i * TAU / 8)
+		var hit := pine.intersect_segment(p + Vector3.UP * 2, p + Vector3.UP * 3.1)
+		_require(not hit.is_empty() and hit.normal.y < 0, "Pine canopy covers sector %d" % i)
+	_require(
+		not pine.intersect_segment(Vector3(.4, 3.1, 0), Vector3(0, 3.1, 0)).is_empty(),
+		"Trunk reaches inside the lowest branches"
+	)
+
+
+func _check_shadow(model: MeshInstance3D) -> void:
+	var proxy := model.get_child(0) as MeshInstance3D
+	_require(
+		(
+			model.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			and proxy != null
+			and proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			and proxy.mesh.get_faces().size() < model.mesh.get_faces().size()
+			and proxy.mesh.get_aabb().size.length() > model.mesh.get_aabb().size.length() * .8
+		),
+		"Reduced shadow geometry at " + str(model.get_path())
+	)
+
+
 func _check() -> void:
 	var game = MAIN.instantiate()
 	root.add_child(game)
 	var land = game.district.landscape
+	_check_shells(land)
 	var visited := {}
 	var outfits := {}
 	var people := 0
@@ -75,6 +124,7 @@ func _check() -> void:
 			var district_cell: Node3D = land.active[key]
 			for person in district_cell.find_children("*", "MeshInstance3D", true, false):
 				if person.has_meta("fallen"):
+					_check_shadow(person)
 					people += 1
 					outfits[person.get_meta("fallen")] = true
 			for site in district_cell.get_children():
@@ -85,7 +135,18 @@ func _check() -> void:
 					species[site.multimesh.mesh] = true
 				if site.name in land.Vehicles.FLEET:
 					var meshes = site.find_children("*", "MeshInstance3D", true, false)
-					meshes = meshes.filter(func(node): return node.mesh is ArrayMesh)
+					meshes = meshes.filter(
+						func(node):
+							return (
+								node.mesh is ArrayMesh
+								and (
+									node.cast_shadow
+									!= GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+								)
+							)
+					)
+					if meshes.size() == 1:
+						_check_shadow(meshes[0])
 					_require(
 						meshes.size() == 1 and meshes[0].mesh.get_aabb().size.z > 3.7,
 						"Vehicle has a full size mesh"

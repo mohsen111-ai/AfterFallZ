@@ -2,6 +2,7 @@
 extends RefCounted
 
 const Atlas = preload("res://world/atlas.gd")
+const Geometry = preload("res://world/geometry.gd")
 const FLEET := {
 	"Conquer": preload("res://art/vehicles/conquer-field.glb"),
 	"Doutrive": preload("res://art/vehicles/doutrive-field.glb"),
@@ -37,6 +38,7 @@ static func populate(cell: Node3D, key: Vector2i) -> void:
 		for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 			mesh.visibility_range_end = 108
 			mesh.lod_bias = .63
+			Geometry.use_shadow_proxy(mesh, model)
 		var size: Vector3 = entry[3]
 		# Only place contact shading on the flat road and station pad.
 		var patch := MeshInstance3D.new()

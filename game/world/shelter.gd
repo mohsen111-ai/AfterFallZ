@@ -20,6 +20,7 @@ const PLASTER := Color("b6a785")
 
 var _shell := Geometry.new()
 var _inside := Geometry.new()
+var _trim := Geometry.new()
 var _body: StaticBody3D
 var _design := 0
 var _style := 0
@@ -46,10 +47,14 @@ func build(design: int) -> void:
 	_shell.bake(self, true, true, 168)
 	if design != 6:
 		_inside.bake_indirect()
+		# Small exterior fixtures share the nearby batch, outside the
+		# indoor light bake and the directional shadow pass.
+		_inside.append(_trim)
 	_inside.bake(self, true, false, 46)
 	# Only mesh resources are needed after baking the reusable design.
 	_shell = null
 	_inside = null
+	_trim = null
 
 
 func _block(p: Vector3, size: Vector3, yaw := 0.0) -> CollisionShape3D:
@@ -129,12 +134,12 @@ func _walls() -> void:
 		for i in 12:
 			if i in range(4, 10) or _style in [2, 10]:
 				continue
-			_shell.box(
+			_trim.box(
 				Vector3(5.105 * side, .19 + .26 * i, 0),
 				Vector3(.022, .032, 10.04),
 				paint.darkened(.18)
 			)
-		_shell.box(Vector3(side * 3, .5, 5.105), Vector3(4, .17, .05), paint.darkened(.24))
+		_trim.box(Vector3(side * 3, .5, 5.105), Vector3(4, .17, .05), paint.darkened(.24))
 	_inside.box(Vector3(0, 1.52, -4.89), Vector3(9.8, 3.04, .03), PLASTER)
 	_shell.box(Vector3(0, 2.45, 5), Vector3(2.22, .16, .31), TRIM)
 	# Hand-laid boards and exposed beams.
@@ -187,7 +192,7 @@ func _decay() -> void:
 		# Chipped paint along the front sill and damp streaks high on the back wall.
 		if absf(x) > 1.2:
 			var chip := Vector3(x, rng.randf_range(.08, .73), 5.094)
-			_shell.tri(
+			_trim.tri(
 				chip,
 				chip + Vector3(.022, length, 0),
 				chip + Vector3(.15, .03, 0),
@@ -202,20 +207,20 @@ func _decay() -> void:
 		)
 	# A faded evacuation notice by the door and a crooked exterior light.
 	for side in [-1, 1]:
-		_shell.box(
+		_trim.box(
 			Vector3(side * 1.45, 1.69, 5.13),
 			Vector3(.37, .53, .016),
 			TRIM,
 			Basis(Vector3.BACK, side * .086)
 		)
 		for i in 4:
-			_shell.box(
+			_trim.box(
 				Vector3(side * 1.45, 1.86 - i * .08, 5.144),
 				Vector3(.26, .025 if i else .08, .01),
 				WOOD if i else RUST
 			)
-	_shell.box(Vector3(0, 2.59, 5.22), Vector3(.57, .14, .31), IRON)
-	_shell.box(Vector3(0, 2.53, 5.29), Vector3(.42, .08, .15), TRIM)
+	_trim.box(Vector3(0, 2.59, 5.22), Vector3(.57, .14, .31), IRON)
+	_trim.box(Vector3(0, 2.53, 5.29), Vector3(.42, .08, .15), TRIM)
 	# A worn lane, irregular tufts and paint flakes around the entry.
 	for i in 48:
 		var side := -1 if i % 2 else 1
@@ -258,15 +263,21 @@ func _ruin() -> void:
 
 func _side_window(side: int, paint: Color) -> void:
 	var x := 5.0 * side
-	# Physical shell has a sill and lintel. Keep a thin pane across the opening.
+	# The collision pane spans the window. Render two full-height piers
+	# with a sill and lintel around the opening, in local (z, y) coordinates.
 	_block(Vector3(x, 1.6, 0), Vector3(.20, 3.2, 10.1))
-	for part in [
-		Vector3(-2, 6, 1.6), Vector3(4.2, 1.6, 1.6), Vector3(2.2, 2.4, .62), Vector3(2.2, 2.4, 2.89)
+	for panel in [
+		Rect2(-5, 0, 6, 3.2),
+		Rect2(3.4, 0, 1.6, 3.2),
+		Rect2(1, 0, 2.4, 1.24),
+		Rect2(1, 2.58, 2.4, .62)
 	]:
-		var h := 3.2 if part.z == 1.6 else (1.24 if part.z < 1 else .62)
-		var center := Vector3(x, part.z, part.x)
-		_shell.box(center, Vector3(.2, h, part.y), paint)
-		_inside.box(center - Vector3.RIGHT * side * .115, Vector3(.034, h, part.y), PLASTER)
+		var mid: Vector2 = panel.get_center()
+		var center := Vector3(x, mid.y, mid.x)
+		_shell.box(center, Vector3(.2, panel.size.y, panel.size.x), paint)
+		_inside.box(
+			center - Vector3.RIGHT * side * .115, Vector3(.034, panel.size.y, panel.size.x), PLASTER
+		)
 	for z in [1., 2.2, 3.4]:
 		_shell.box(Vector3(x, 1.91, z), Vector3(.32, 1.44, .1), TRIM)
 	for y in [1.24, 2.58]:
@@ -314,6 +325,7 @@ func _roof(paint: Color) -> void:
 	match _style:
 		1:
 			# Hipped slate roof with a short ridge and copper seams.
+			_shell.box(Vector3(0, 3.30, 0), Vector3(11.1, .08, 11.1), IRON)
 			var peak := Vector3(2.3, 5.15, 0)
 			for side in [-1, 1]:
 				var a := Vector3(-5.55 * side, 3.33, 5.55 * side)
@@ -374,7 +386,7 @@ func _roof(paint: Color) -> void:
 					paint
 				)
 			for i in 15:
-				_shell.box(
+				_trim.box(
 					Vector3(i * .78 - 5.46, 4.44, 0),
 					Vector3(.071, .06, 11.25),
 					IRON,
@@ -384,6 +396,7 @@ func _roof(paint: Color) -> void:
 			var angle := .54 if _style == 8 else .317
 			var rise := tan(angle) * 2.71
 			for side in [-1, 1]:
+				_shell.box(Vector3(side * 5, 3.36, 0), Vector3(.2, .32, 10), paint)
 				var tilt := Basis(Vector3.BACK, -side * angle)
 				var center := Vector3(2.71 * side, 3.32 + rise, 0)
 				var width := 5.51 / cos(angle)
@@ -444,7 +457,7 @@ func _extensions(paint: Color) -> void:
 			_wall(Vector3(-5.61, 1.85, -1.58), Vector3(1.31, 3.7, 2.12), IRON)
 			_shell.box(Vector3(-5.62, 4.48, -1.58), Vector3(.84, 3.04, 1.32), RUST)
 			for i in 10:
-				_shell.box(
+				_trim.box(
 					Vector3(-5.61, .18 + i * .36, -1.58),
 					Vector3(1.35, .27, 2.18),
 					Color("706258").darkened(.06 * (i % 3))
@@ -454,7 +467,7 @@ func _extensions(paint: Color) -> void:
 			# A former workshop. One closed, corrugated service bay.
 			_wall(Vector3(3.08, 1.37, 5.36), Vector3(3.66, 2.71, .12), IRON)
 			for i in 13:
-				_shell.box(
+				_trim.box(
 					Vector3(3.08, .16 + i * .2, 5.46),
 					Vector3(3.45, .16, .12),
 					Color("5e6764").darkened(i * .016)

@@ -80,6 +80,7 @@ static func _place(parent: Node3D, model: String, foot: Vector3, yaw: float) -> 
 	person.rotation.y = yaw
 	person.visibility_range_end = 35
 	person.set_meta("fallen", model)
+	Geometry.use_shadow_proxy(person, model)
 	parent.add_child(person)
 	var belongings := Geometry.new()
 	if yaw > 0:

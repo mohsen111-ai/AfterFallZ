@@ -95,7 +95,7 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var base := int((start.x + 500) / 5) + int((start.y + 500) / 5) * WIDTH
-	var wet := false
+	var water_indices := PackedInt32Array()
 	for z in N + 1:
 		for x in N + 1:
 			var i := base + x + z * WIDTH
@@ -110,11 +110,18 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 			elif absf(dx) + absf(dz) > 4.9:
 				tone = Color("726b61")
 			colors.append(tone.darkened(.14 * absf(sin(i * 7.03))))
-			wet = wet or y < WATER
 			if x == N or z == N:
 				continue
 			var a := x + z * (N + 1)
-			indices.append_array(PackedInt32Array([a, a + 1, a + N + 2, a, a + N + 2, a + N + 1]))
+			var tile := PackedInt32Array([a, a + 1, a + N + 2, a, a + N + 2, a + N + 1])
+			indices.append_array(tile)
+			if (
+				y < WATER
+				or _read(i + 1) < WATER
+				or _read(i + WIDTH) < WATER
+				or _read(i + WIDTH + 1) < WATER
+			):
+				water_indices.append_array(tile)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -133,7 +140,7 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	var ground := CollisionShape3D.new()
 	ground.shape = mesh.create_trimesh_shape()
 	body.add_child(ground)
-	if wet:
+	if not water_indices.is_empty():
 		# Reuse the diagonals of the lake bed. Interpolating depth in UV.x
 		# keeps the foam on the shoreline, also across streamed cell seams.
 		var depth := PackedVector2Array()
@@ -143,6 +150,7 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 			normals[i] = Vector3.UP
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_INDEX] = water_indices
 		arrays[Mesh.ARRAY_COLOR] = null
 		arrays[Mesh.ARRAY_TEX_UV] = depth
 		var basin := ArrayMesh.new()

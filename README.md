@@ -1,8 +1,8 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.3.0** introduces the first Phase 3 infected encounters, built with Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.3.1** fixes gaps in house walls and pine trees and reduces rendering work. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[View the infected encounters and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
+[Compare the repairs and explore the district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
@@ -80,6 +80,15 @@ At 1280 × 720 on Godot 4.6.3 Mobile with software Vulkan, the nine views averag
 
 The measurements cover the nine original station views. In 0.2.2, using simplified tree shapes to cast shadows cut average shadow primitives from 61,647 to 29,741. The denser scenery still costs more to render than 0.2.1 and needs profiling on Android. Device checks should include rain, night lighting and moving between cells as well.
 
+A separate test covers ten cloudy views near the first house, the forest, town and Highway 17. At 1280 × 720 on the same desktop Mobile renderer, the averages were as follows.
+
+| Version | Visible primitives on both presets | Medium shadow primitives | High shadow primitives | Visible draw calls |
+|---|---:|---:|---:|---:|
+| 0.3.0 | 129,052 | 30,989 | 34,521 | 70.2 |
+| 0.3.1 | 70,992 | 20,816 | 24,114 | 68.0 |
+
+Run `tests/district_probe.gd` in place of `tests/render_probe.gd` above with `AFZ_QUALITY=MEDIUM` or `AFZ_QUALITY=HIGH`. Use separate AFZ_REPORT directories to keep both sets of images. These counts measure rendering work. Android frame rates still need a device test.
+
 For the ARM64 preview APK, install matching Android export templates, OpenJDK 17 or later and Android SDK platform-tools and build-tools 36.0.0. Set JAVA_HOME and ANDROID_HOME, then run `tools/android.sh`. Use the Godot editor's Android paths if existing editor settings point elsewhere. The script verifies signing, alignment, package identity, architecture, offline permissions and notices. It tests the packaged Godot resources on the host before publishing `build/AfterFallZ.apk`. Device testing is still required.
 
 ### GitHub Actions and signing
@@ -91,6 +100,8 @@ The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The e
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
 
 ### Phase 3 device checks
+
+Compare both presets against the [wall and pine views](docs/gallery.md). Walk around both sides of the first house, check the walls from inside and look up from directly beneath a pine. Watch for gaps and abrupt changes in tree detail as you approach the forest.
 
 1. Install on the Infinix GT 30 Pro and launch in airplane mode. Check landscape orientation, safe screen edges and audio.
 2. Move, look and jump together. Drag the controls in Settings. Complete the three boxes, including walking around the closed service shop.

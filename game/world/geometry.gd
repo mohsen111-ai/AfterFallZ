@@ -4,9 +4,32 @@ extends RefCounted
 const VALLEY: MeshLibrary = preload("res://art/valley.res")
 const KIT: MeshLibrary = preload("res://art/kenney.res")
 
+static var _shadows: MeshLibrary
+
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
+
+
+static func use_shadow_proxy(visible: MeshInstance3D, key: String) -> void:
+	if _shadows == null:
+		_shadows = load("res://art/shadows.res")
+	var id := _shadows.find_item_by_name(key)
+	if id < 0:
+		push_warning("Missing shadow mesh for " + key)
+		return
+	var proxy := MeshInstance3D.new()
+	proxy.mesh = _shadows.get_item_mesh(id)
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	proxy.visibility_range_end = visible.visibility_range_end
+	visible.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visible.add_child(proxy)
+
+
+func append(other: RefCounted) -> void:
+	_vertices.append_array(other._vertices)
+	_normals.append_array(other._normals)
+	_colors.append_array(other._colors)
 
 
 func tri(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:

@@ -34,7 +34,7 @@ func _ready() -> void:
 	_trunk.height = 3.4
 	_road()
 	_utility_lines()
-	ground.bake(self, true, false)
+	ground.bake(self, true, false, 74)
 	ground = Geometry.new()
 	add_child(_horizon)
 	_ridges()
@@ -239,9 +239,9 @@ func _grove(
 				id, Transform3D(turn, root + turn.y * rock.size.y * .5)
 			)
 	for model in groups:
-		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 115.0
+		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 91.0
 		if model in ["rock_smallFlatC", "flower_yellowA"]:
-			reach = 82
+			reach = 65
 		_batch(cell, model, groups[model], reach, shades[model])
 
 
@@ -319,6 +319,10 @@ func _prepare_foliage() -> void:
 			material.albedo_color = Color("ada997")
 		mesh.surface_set_material(0, material)
 		_meshes[key] = mesh
+	for key in _meshes:
+		if key == "pine" or key.begins_with("tree_"):
+			_casters[key] = _crown(key)
+			_meshes[key] = _tree_lod(_meshes[key], _casters[key])
 	for mesh in _meshes.values():
 		var material: StandardMaterial3D = mesh.surface_get_material(0)
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -353,27 +357,75 @@ func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> 
 	_batch(cell, "grass", poses, 61, colors)
 
 
-# A tree batch spans 100 m. A shadow pass can include every tree in the
-# batch even if only one touches the shadow map. Keep the trunk and crown
-# silhouette in an inexpensive separate mesh and share instance transforms.
+# Use a closed trunk and crown for both distant trees and shadow passes.
+# The lowest branches vary by species, particularly on the tall bare pines.
 func _crown(key: String) -> ArrayMesh:
 	var silhouette := Geometry.new()
-	var bounds: AABB = _meshes[key].get_aabb()
-	var h := bounds.size.y
-	var pine := key == "pine" or key.begins_with("tree_pine")
-	var root := Vector3.UP * h * (.28 if pine else .54)
-	var top := Vector3.UP * h
-	for axis in [Vector3.RIGHT, Vector3.BACK]:
-		var edge: Vector3 = axis * h * .019
-		silhouette.quad(-edge, edge, root + edge, root - edge, Color.WHITE)
-	for i in 6:
-		var a := TAU * i / 6
-		var b := TAU * (i + 1) / 6
-		var start := root + Vector3(cos(a) * bounds.size.x, 0, sin(a) * bounds.size.z) * .49
-		var end := root + Vector3(cos(b) * bounds.size.x, 0, sin(b) * bounds.size.z) * .49
-		silhouette.tri(top, start, end, Color.WHITE)
-		silhouette.tri(root if pine else root * .69, end, start, Color.WHITE)
-	return silhouette.mesh(true, true)
+	var size: Vector3 = _meshes[key].get_aabb().size
+	var base := .44
+	var leaf := Color("676e3d")
+	var bark := Color("986b5e")
+	match key:
+		"pine":
+			base = .26
+			leaf = Color("43533e")
+			bark = Color("48342b")
+		"tree_pineRoundC":
+			base = .12
+		"tree_pineTallB_detailed":
+			base = .53
+		"tree_pineDefaultB", "tree_thin_dark", "tree_detailed":
+			base = .35
+		"tree_oak_fall":
+			leaf = Color("bc8358")
+			bark = Color("d7d0c6")
+	var foot := Vector3.UP * size.y * base
+	var peak := Vector3.UP * size.y
+	var radius := size.y * (.019 if key == "pine" else .037)
+	silhouette.beam(Vector3.ZERO, foot.lerp(peak, .15), radius, bark, radius * .7, 3)
+	var conifer := key == "pine" or key.begins_with("tree_pine")
+	for i in 5:
+		var angle := i * TAU / 5
+		var next := (i + 1) * TAU / 5
+		var a := Vector3(cos(angle), 0, sin(angle)) * size * .49
+		var b := Vector3(cos(next), 0, sin(next)) * size * .49
+		if conifer:
+			var middle := foot.lerp(peak, .41)
+			var tip := foot.lerp(peak, .8)
+			silhouette.tri(tip, foot + a, foot + b, leaf)
+			silhouette.tri(foot, foot + b, foot + a, leaf.darkened(.22))
+			silhouette.tri(peak, middle + a * .7, middle + b * .7, leaf.lightened(.05))
+			silhouette.tri(middle, middle + b * .7, middle + a * .7, leaf.darkened(.15))
+		else:
+			var lower := foot.lerp(peak, .17)
+			var upper := foot.lerp(peak, .76) + Vector3.RIGHT * size.x * .06
+			var left := upper + a * .82
+			var right := upper + b * .82
+			silhouette.tri(foot, lower + b, lower + a, leaf.darkened(.18))
+			silhouette.quad(lower + a, lower + b, right, left, leaf)
+			silhouette.tri(peak, left, right, leaf.lightened(.07))
+	return silhouette.mesh()
+
+
+# Both index sets live in one surface. Godot selects the simpler outline
+# with distance, without duplicating nodes or adding visible draw calls.
+func _tree_lod(source: Mesh, distant: Mesh) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var outline := distant.surface_get_arrays(0)
+	arrays[Mesh.ARRAY_TANGENT] = null
+	var first: int = arrays[Mesh.ARRAY_VERTEX].size()
+	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_COLOR, Mesh.ARRAY_NORMAL]:
+		arrays[slot].append_array(outline[slot])
+	if arrays[Mesh.ARRAY_INDEX] == null:
+		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(first))
+	var reduced := PackedInt32Array(range(first, arrays[Mesh.ARRAY_VERTEX].size()))
+	var result := ArrayMesh.new()
+	# MultiMesh chooses a level for the batch. Individual instance scales
+	# are absent from that decision, so use the same world error for every tree.
+	var error := .14
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {error: reduced})
+	result.surface_set_material(0, source.surface_get_material(0))
+	return result
 
 
 func _batch(
@@ -394,8 +446,6 @@ func _batch(
 	node.multimesh = batch
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if key == "pine" or key.begins_with("tree_"):
-		if not _casters.has(key):
-			_casters[key] = _crown(key)
 		var shadow := MultiMeshInstance3D.new()
 		var stand := MultiMesh.new()
 		stand.transform_format = MultiMesh.TRANSFORM_3D
@@ -463,6 +513,9 @@ func _road() -> void:
 					Vector3(x - w, .004, ends.y),
 					shade
 				)
+	# Keep small surface details out of the district-wide road mesh.
+	ground.bake(self, true, false)
+	ground = Geometry.new()
 	# Chipped paint, old tar repairs and loose roadside stone.
 	for i in 750:
 		var x := rng.randf_range(-4.2, 4.2)
@@ -539,6 +592,7 @@ func _ridges() -> void:
 
 func _utility_lines() -> void:
 	var props := Geometry.new()
+	var wires := Geometry.new()
 	for i in range(-5, 5):
 		var foot := Vector3(-5.6, 0, i * 14 + 3)
 		props.beam(foot, foot + Vector3.UP * 8, .145, Color("4a3729"), .102)
@@ -550,18 +604,29 @@ func _utility_lines() -> void:
 			var last := p
 			for j in range(1, 9):
 				var next := p + Vector3(0, -sin(j * PI / 8) * (.61 + x * .12), j * 14.0 / 8)
-				props.beam(last, next, .018, Color("202328"), .018, 3)
+				var cable := Color("202328")
+				var x_edge := Vector3.RIGHT * .018
+				var y_edge := Vector3.UP * .018
+				wires.quad(last - x_edge, last + x_edge, next + x_edge, next - x_edge, cable)
+				wires.quad(last - y_edge, last + y_edge, next + y_edge, next - y_edge, cable)
 				last = next
-	props.bake(self)
+	props.bake(self, true, true, 190)
+	var cable_run := MeshInstance3D.new()
+	cable_run.mesh = wires.mesh(true, true)
+	cable_run.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cable_run.visibility_range_end = 156
+	add_child(cable_run)
 
 
 func _pine(leaves: Color) -> Mesh:
 	var pine := Geometry.new()
-	pine.beam(Vector3.ZERO, Vector3.UP * 3, .2, Color("48342b"), .14, 4)
+	pine.beam(Vector3.DOWN * .2, Vector3.UP * 6.1, .2, Color("48342b"), .09, 5)
 	for i in 5:
 		var radius := 2.5 - i * .435
 		var center := Vector3.UP * (2.59 + 1.34 * i)
 		var top := center + Vector3.UP * (3.6 - i * .275)
+		var underside := center + Vector3.UP * .38
+		var shade := leaves.darkened(.16 - i * .024)
 		for side in 8:
 			var a := i * .65 + side * TAU / 8
 			var b := a + TAU / 8
@@ -571,5 +636,7 @@ func _pine(leaves: Color) -> Mesh:
 				rim_a = rim_a * .8 + Vector3.UP * .31
 			else:
 				rim_b = rim_b * .8 + Vector3.UP * .31
-			pine.tri(top, center + rim_a, center + rim_b, leaves.lightened(i * .034))
+			var tint := leaves.lightened(i * .034).darkened(.055 * (side % 3))
+			pine.tri(top, center + rim_a, center + rim_b, tint)
+			pine.tri(underside, center + rim_b, center + rim_a, shade)
 	return pine.mesh()

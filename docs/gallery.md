@@ -1,4 +1,14 @@
-# AfterFallZ 0.3.0 · First encounters
+# AfterFallZ 0.3.1 · Houses and pines
+
+The side walls now extend from floor to roof around the windows. The lower pine branches meet the trunk when viewed from below. Each pair uses the same camera position and cloudy evening light in Godot 4.6.3 on desktop with the Mobile renderer and High settings.
+
+| Before · 0.3.0 | After · 0.3.1 |
+|---|---|
+| ![Missing siding exposes the living room](gallery/v31-side-before.webp) | ![Complete side wall around the window](gallery/v31-side-after.webp) |
+| ![Gaps behind the armchair](gallery/v31-inside-before.webp) | ![Continuous plaster behind the armchair](gallery/v31-inside-after.webp) |
+| ![The pine trunk appears detached](gallery/v31-pine-before.webp) | ![The trunk meets the underside of the branches](gallery/v31-pine-after.webp) |
+
+## AfterFallZ 0.3.0 · First encounters
 
 The first walker approaches near the stalled convoy. The amber arc points toward the threat. A red arc signals an incoming attack. Face the walker and tap **SHOVE** or step away before its arms come down.
 

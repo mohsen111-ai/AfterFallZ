@@ -91,6 +91,12 @@ These assets use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), 
 
 The five audio clips were trimmed, high-pass filtered, leveled and converted to 24 kHz mono Ogg Vorbis. To regenerate the model, keep both source files together and run `blender -b --disable-autoexec /path/to/Zombie.blend --python-exit-code 1 -P tools/bake_infected.py -- game/art/infected.glb` with Blender 4.3.2 from the repository root. The Godot project includes the converted model.
 
+### 0.3.1 shadow meshes
+
+`game/art/shadows.res` contains simplified, untextured copies used only for shadows. The four vehicle meshes derive from Daniel Zhabotinsky’s Conquer, Doutrive, Shvan and Bokaroo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Retain the vehicle credits, source links and modification notices above. The sixteen fallen survivor meshes use the existing Quaternius character poses under CC0.
+
+After importing the project, run `godot --headless --path game --script "$PWD/tools/bake_shadows.gd"` from the repository root to regenerate this library from the included models.
+
 ## Candidate library
 
 The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.
