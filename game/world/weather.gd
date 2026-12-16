@@ -1,6 +1,7 @@
 ## World time is saved in game hours. Light and weather ease between samples.
 extends Node3D
 
+const Relief = preload("res://world/relief.gd")
 const Atlas = preload("res://world/atlas.gd")
 const FORECAST := ["Clear", "Cloudy", "Rain", "Fog", "Clear", "Cloudy", "Clear", "Fog", "Rain"]
 const RAIN_SHADER = preload("res://world/rain.gdshader")
@@ -97,19 +98,21 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	var t := smoothstep(0, .14, slot - index)
 	forecast = b if t > .5 else a
 	rain = lerpf(float(a == "Rain"), float(b == "Rain"), t)
+	Relief.road().set_shader_parameter("rain", rain)
+	Relief.road().set_shader_parameter("day", daylight)
 	var fog := lerpf(float(a == "Fog"), float(b == "Fog"), t)
 	var cloud := lerpf(float(a != "Clear"), float(b != "Clear"), t)
-	var warm := (1.0 - smoothstep(.05, .65, absf(altitude))) * (1.0 - cloud * .82)
+	var warm := (1.0 - smoothstep(.045, .84, absf(altitude))) * (1.0 - cloud * .82)
 	_sky.set_shader_parameter("sun_direction", sun_dir)
 	_sky.set_shader_parameter("daylight", daylight)
 	_sky.set_shader_parameter("cloud_cover", cloud)
 	_sky.set_shader_parameter("warmth", warm)
 	_sky.set_shader_parameter("shift", fposmod(hours, 128) * .5)
-	_env.ambient_light_color = Color("88a9df").lerp(Color("c7d9ef"), daylight)
-	_env.ambient_light_energy = lerpf(.49, .76, daylight) * brightness
+	_env.ambient_light_color = Color("88a9df").lerp(Color("b6ccea"), daylight)
+	_env.ambient_light_energy = lerpf(.51, .67 + cloud * .12, daylight) * brightness
 	_env.background_energy_multiplier = brightness
 	_env.fog_light_color = Color("435879").lerp(
-		Color("b1bec1").lerp(Color("d8ac92"), warm), daylight
+		Color("97adb9").lerp(Color("d6a787"), warm * .82), daylight
 	)
 	_env.fog_depth_begin = lerpf(12, 2, fog)
 	_env.fog_depth_end = lerpf(169, 66, fog) - rain * 34
@@ -119,12 +122,12 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	direction.y = maxf(.21, direction.y)
 	_sun.look_at(-direction, Vector3.UP)
 	_sun.light_energy = (
-		lerpf(.28, 1.54, daylight)
+		lerpf(.28, 2.05, daylight)
 		* (1 - cloud * .58)
 		* (1 - .86 * (1 - smoothstep(0, .16, absf(altitude))))
 	)
 	_sun.light_color = Color("81acfb").lerp(Color("fff3d7").lerp(Color("ffab66"), warm), daylight)
-	_sun.shadow_opacity = (.26 + .40 * daylight) * (1 - cloud * .53)
+	_sun.shadow_opacity = (.28 + .55 * daylight) * (1 - cloud * .53)
 	for lamp in _lamps:
 		lamp.visible = power and daylight < .8
 		lamp.light_energy = (1 - daylight) * 3.8

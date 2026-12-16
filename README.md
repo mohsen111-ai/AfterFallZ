@@ -1,12 +1,14 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.6.0** adds house claims, modular shelters and defenses that take damage when infected push against them. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.6.1** reworks vehicle handling, adds road and engine sounds, and follows the last evacuation through Mercy Pass. House claims, modular shelters and defenses from 0.6.0 are included. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[View the shelters, vehicles and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
+[See the district before and after, driving and homesteads](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
 Start at the roadside stop on Highway 17. Follow the diamond to the three electrical boxes and tap the power icon at each one. Once the tower lights up, head north. Enter the red house on the left, look down at the blue supply cooler just inside the door and tap the magnifying glass. Take supplies and head toward the Alder Creek crossroads. You can also leave immediately and explore in any order.
+
+**Last bus.** Read the sign on the boarded service shop. Head north to the red house and look at the wall map by the kitchen table. Follow the road to the cones and read the driver’s log. All three stops are optional.
 
 The **1 × 1 km** district has 36 enterable buildings, including six stripped houses, plus eight tent camps. Look for the crash site between the red house and Alder Creek. Read the driver’s log by the bus, follow the river west of town or look northeast for the Relay 6 antenna. Places appear on your map as you discover them. The flooded farmhouse, deserted camp and old relay have more notes and supplies. There are fallen survivors in town and some homes, and dead animals in the woods.
 
@@ -52,7 +54,9 @@ Walk to the blue-green pickup at the Mercy Pass gas station. Aim at its side, ta
 | Toggle headlights | Light | F |
 | Get out | Brake to a stop, then tap Exit | Space, then E |
 
-Use **Settings → Driving Layout** to move the driving buttons separately from the walking controls. Size, opacity and sensitivity apply to both. Set a map pin before driving for direction and distance. The chase camera follows turns and returns behind the vehicle after a swipe. The engine attracts nearby infected. Hitting obstacles at speed damages the vehicle. Avoid deep water and steep hills.
+Use **Settings → Driving Layout** to move the driving buttons separately from the walking controls. Size, opacity and sensitivity apply to both. Set a map pin before driving for direction and distance. The chase camera follows turns and returns behind the vehicle after a swipe. The engine attracts nearby infected. A slow bump pushes them back, a moderate hit staggers them and a fast hit knocks them down for good. Driving through them keeps the car moving. Trees, large rocks, buildings and other vehicles remain solid. Hitting them at speed damages the vehicle. Brake and reverse to get clear. Avoid deep water and steep hills.
+
+Steering tightens at low speeds and eases on the highway. The camera smooths changes in elevation and widens at speed. Listen for the change from asphalt to loose ground as you leave the road. Engine pitch varies with model, throttle and gear.
 
 | Model | Cargo | First local vehicle |
 |---|---:|---|
@@ -151,7 +155,7 @@ Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line ch
 
 The crafting tests cover full backpacks, partial transfers, equipment wear, healing, gathering from the district, station requirements, fire fuel, blocked placement, indoor storage, dropped items and loading an older save. Run `tests/camp_gallery.gd` using the same settings as the render probe with an empty, disposable profile and an existing AFZ_REPORT directory for the 0.4.0 screens.
 
-The vehicle tests cover driving all four models with simulated touch, part exchange, repairs, fuel consumption, upgrades, storage, collisions, terrain limits, bridge crossings, streaming, custom controls, pause and save migration. Use `tests/vehicle_gallery.gd` with the same isolated profile setup and `--fixed-fps 60` to reproduce the 0.5.0 screenshots.
+The vehicle tests cover moving through infected in both directions, reversing from a wall, a tree and the lakeshore, climbing a hill, audio transitions, accessory alignment, driving all four models with simulated touch, part exchange, repairs, fuel consumption, upgrades, storage, collisions, terrain limits, bridge crossings, streaming, custom controls, pause and save migration. Use `tests/vehicle_gallery.gd` with the same isolated profile setup and `--fixed-fps 60` to reproduce the 0.5.0 screenshots.
 
 The homestead tests exercise touch placement, collision, all 28 house entrances, support rules, breaches, repair, upgrades, the 192-piece limit, streaming and save recovery. A synthetic 8 × 8 site with repeated floor, wall and roof models has 192 collision bodies in three rendering groups. A varied base can need more groups. Run `tests/home_gallery.gd` with the same isolated setup as the vehicle gallery to capture a staged example.
 
@@ -178,6 +182,9 @@ A separate test covers ten cloudy views near the first house, the forest, town a
 | 0.3.2 | 72,231 | 22,509 | 26,018 | 69.0 |
 | 0.4.0 | 72,436 | 22,690 | 26,199 | 69.3 |
 | 0.5.0 | 72,436 | 22,690 | 26,199 | 69.3 |
+| 0.6.1 | 76,412 | 22,690 | 26,257 | 67.6 |
+
+In 0.6.1 the ten views averaged 5.5% more visible primitives than 0.5.0. The pavement, building and vehicle materials share a mipmapped noise texture. The terrain also reads a 64 × 64 shade map per streamed cell. Geometry counts do not capture the cost of these shaders. Check the wet forecourt, steep woods and junction on a phone after sustained play.
 
 Run `tests/district_probe.gd` in place of `tests/render_probe.gd` above with `AFZ_QUALITY=MEDIUM` or `AFZ_QUALITY=HIGH`. Use separate AFZ_REPORT directories to keep both sets of images. These counts measure rendering work in the original ten views on foot with parked vehicles, before placing a camp. The driving camera, moving wheels, headlights and upgrades need separate device profiling. Android frame rates still need a device test.
 

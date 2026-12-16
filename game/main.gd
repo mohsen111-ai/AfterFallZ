@@ -70,6 +70,7 @@ func _ready() -> void:
 	add_child(walker)
 	add_child(drive)
 	add_child(infected)
+	drive.contact.connect(infected.vehicle_contact)
 	walker.camera.add_child(actions)
 	actions.notice.connect(_notify)
 	hud.actions = actions

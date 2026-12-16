@@ -186,6 +186,7 @@ func _grove(
 	pickup.set_meta("sources", forage)
 	var groups := {}
 	var shades := {}
+	var trees := PackedVector2Array()
 	var moisture := Relief.shore(start + Vector2(50, 50)) < 46
 	if moisture:
 		canopy = "tree_thin_dark"
@@ -233,10 +234,17 @@ func _grove(
 			groups[model] = instances
 			shades[model] = PackedColorArray()
 		groups[model].append(Transform3D(turn.scaled(Vector3.ONE * scale), root))
-		var brightness := rng.randf_range(.76, 1.06)
+		var brightness := rng.randf_range(.78, 1.08)
+		if tree:
+			# Keep the collision trunk fixed while varying the width of the crown.
+			var spread := .84 + .33 * absf(sin(i * 24.7))
+			var last: Transform3D = groups[model][-1]
+			last.basis = last.basis.scaled(Vector3(spread, 1, spread))
+			groups[model][-1] = last
 		shades[model].append(tint * Color(brightness, brightness, brightness * .98))
 		var source := "g%d,%d,%d/" % [key.x, key.y, i]
 		if tree:
+			trees.append(local)
 			var id := blocks.create_shape_owner(blocks)
 			sources[id] = source + "wood"
 			blocks.shape_owner_add_shape(id, _trunk)
@@ -266,6 +274,7 @@ func _grove(
 			pickup.shape_owner_set_transform(
 				id, Transform3D(turn, root + turn.y * shape.size.y * .5)
 			)
+	Relief.shade_grove(cell, trees)
 	for model in groups:
 		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 91.0
 		if model in ["rock_smallFlatC", "flower_yellowA"]:
@@ -309,13 +318,23 @@ func _prepare_foliage() -> void:
 		var center := Vector3(rng.randf_range(-1.35, 1.35), 0, rng.randf_range(-1.35, 1.35))
 		for i in 7:
 			var root := Vector3(rng.randf_range(-.34, .34), -.023, rng.randf_range(-.34, .34))
-			var edge := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2) * .049
-			tuft.tri(
-				center + root - edge,
-				center + root + edge,
-				center + root * 1.48 + Vector3.UP * rng.randf_range(.2, .7),
-				Color.WHITE.darkened(rng.randf() * .34)
-			)
+			var edge := Vector3.RIGHT.rotated(Vector3.UP, i * 2.2) * (.063 if k % 2 else .082)
+			var height := rng.randf_range(.24, .79)
+			var tone := Color.WHITE.darkened(rng.randf() * .34)
+			if k == 0:
+				# A low rosette among the tall dry seed heads.
+				var tip := center + edge.cross(Vector3.UP) * 6.2 + Vector3.UP * height * .5
+				var spine := center.lerp(tip, .54) + Vector3.UP * .149
+				var leaf := tone * Color("93ac74")
+				tuft.tri(center, spine - edge, tip, leaf)
+				tuft.tri(center, tip, spine + edge, leaf.darkened(.17))
+			else:
+				tuft.tri(
+					center + root - edge,
+					center + root + edge,
+					center + root * 1.76 + Vector3.UP * height,
+					tone
+				)
 	_meshes["grass"] = tuft.mesh(true, true)
 	_meshes["pine"] = _pine(Color("43533e"))
 	for key in [
@@ -590,8 +609,19 @@ func _road() -> void:
 					Vector3(x - w, .004, ends.y),
 					shade
 				)
+	# Stripes on both sides of the Alder Creek junction.
+	for end in [-1, 1]:
+		for i in 12:
+			var foot := Vector3(-3.61 + i * .654, .008, -100 + end * 6.52)
+			ground.quad(
+				foot,
+				foot + Vector3.RIGHT * .39,
+				foot + Vector3(.39, 0, 1.42),
+				foot + Vector3.BACK * 1.42,
+				Color("b8b19c")
+			)
 	# Keep small surface details out of the district-wide road mesh.
-	ground.bake(self, true, false)
+	ground.bake(self, true, false, 0, Relief.road())
 	ground = Geometry.new()
 	# Chipped paint, old tar repairs and loose roadside stone.
 	for i in 750:
@@ -699,21 +729,34 @@ func _pine(leaves: Color) -> Mesh:
 	var pine := Geometry.new()
 	pine.beam(Vector3.DOWN * .2, Vector3.UP * 6.1, .2, Color("48342b"), .09, 5)
 	for i in 5:
-		var radius := 2.5 - i * .435
+		var radius := 2.62 - i * .449
 		var center := Vector3.UP * (2.59 + 1.34 * i)
 		var top := center + Vector3.UP * (3.6 - i * .275)
 		var underside := center + Vector3.UP * .38
 		var shade := leaves.darkened(.16 - i * .024)
-		for side in 8:
-			var a := i * .65 + side * TAU / 8
-			var b := a + TAU / 8
-			var rim_a := Vector3(cos(a), 0, sin(a)) * radius
-			var rim_b := Vector3(cos(b), 0, sin(b)) * radius
+		var edge := PackedVector3Array()
+		for side in 12:
+			var angle := i * .649 + side * TAU / 12
+			var wide := .87 + .146 * sin(side * 8.49 + i)
+			var drop := .1 * sin(side * 8.49 + i)
 			if side % 2:
-				rim_a = rim_a * .8 + Vector3.UP * .31
-			else:
-				rim_b = rim_b * .8 + Vector3.UP * .31
-			var tint := leaves.lightened(i * .034).darkened(.055 * (side % 3))
-			pine.tri(top, center + rim_a, center + rim_b, tint)
-			pine.tri(underside, center + rim_b, center + rim_a, shade)
+				wide *= .61
+				drop += .32
+			var offset := Vector3(cos(angle), 0, sin(angle)) * radius * wide
+			edge.append(center + offset + Vector3.UP * drop)
+		for side in 12:
+			var tint := leaves.lightened(i * .026).darkened(.044 * (side % 4))
+			pine.tri(top, edge[side], edge[(side + 1) % 12], tint)
+			pine.tri(underside, edge[(side + 1) % 12], edge[side], shade)
+	# Broken low limbs below the first skirt.
+	for j in 3:
+		var start := Vector3.UP * (1.79 + .37 * j)
+		pine.beam(
+			start,
+			start + Vector3(.66, .24, 0).rotated(Vector3.UP, j * 2.31),
+			.075,
+			Color("44352b"),
+			.019,
+			3
+		)
 	return pine.mesh()

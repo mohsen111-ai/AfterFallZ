@@ -14,6 +14,12 @@ Both original font licenses accompany the font files in Git and the APK. Open Se
 - Anton Regular `a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab`
 - Barlow Condensed SemiBold `7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9`
 
+### Roads and atmosphere in 0.6.1
+
+The [evacuation props and flock](../game/world/evacuation.gd), two notes, pavement, vegetation changes, surface wear and weather shading are original AfterFallZ work. The station uses the existing Anton font. The [vehicle material](../game/motor/wheels.gdshader) adds glass highlights, worn paint, mud, lens details and body movement to the four credited CC BY 4.0 vehicles below. Their source meshes and credits stay unchanged.
+
+The [offline sound generator](../tools/bake_motor.py) synthesizes three mono, four-second loops from pulses and seeded noise. Run `python3 tools/bake_motor.py` with NumPy and FFmpeg to regenerate `motor.ogg`, `tarmac.ogg` and `grit.ogg` under `game/audio/field/`. Keep loop playback enabled on import. The [mixer](../game/motor/road_sound.gd) uses these files and the existing impact sound. The generated files ship with the source. No external recordings, plugins or additional license terms are required.
+
 ### Homesteads in 0.6.0
 
 The [timber pieces, shutters and reinforcement details](../game/building/timber.gd) and [construction icons](../game/ui/blueprints.gd) are original AfterFallZ work. They use the existing vertex-color renderer and project fonts. This update adds no external assets, plugins or attribution requirements. The construction packs below remain candidates for later work.
@@ -120,7 +126,7 @@ The [camp models](../game/world/camp_models.gd) reuse the CC0 Kenney meshes alre
 
 The four models remain adaptations of [Daniel Zhabotinsky’s vehicles](#022-district-additions), with the original source links and **CC BY 4.0** terms above. After the original bake, run `python3 tools/mark_wheels.py` from the root to add a wheel mask to the GLBs. The script uses the Python standard library. It marks complete connected surfaces in the first UV channel and preserves the credits embedded in each file.
 
-The [driving shader](../game/motor/wheels.gdshader) rotates wheels, steers the front pair, raises the trail kit and lights the existing lens clusters. [Accessory geometry](../game/motor/fittings.gd), service and driving controls, and the [synthesized engine loop](../game/motor/drive.gd) are original AfterFallZ work. No extra sound packs, plug-ins, purchases or third-party terms were added.
+The [driving shader](../game/motor/wheels.gdshader) rotates wheels, steers the front pair, raises the trail kit and lights the existing lens clusters. [Accessory geometry](../game/motor/fittings.gd), service and driving controls, and the synthesized engine loop are original AfterFallZ work. No extra sound packs, plug-ins, purchases or third-party terms were added.
 
 ## Candidate library
 

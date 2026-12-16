@@ -107,9 +107,12 @@ func mesh(lit := true, double_sided := false) -> ArrayMesh:
 	return surface
 
 
-func bake(parent: Node3D, lit := true, shadows := true, distance := 0.0) -> void:
+func bake(
+	parent: Node3D, lit := true, shadows := true, distance := 0.0, surface: Material = null
+) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh(lit)
+	node.material_override = surface
 	node.visibility_range_end = distance
 	if not shadows:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

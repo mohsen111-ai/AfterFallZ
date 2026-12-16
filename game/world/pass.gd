@@ -1,6 +1,7 @@
 ## Mercy Pass. This authored roadside stop is independent of player and UI state.
 extends Node3D
 
+const Evacuation = preload("res://world/evacuation.gd")
 const Geometry = preload("res://world/geometry.gd")
 const Atlas = preload("res://world/atlas.gd")
 const Landscape = preload("res://world/landscape.gd")
@@ -31,12 +32,17 @@ func _ready() -> void:
 	for z in Atlas.STREETS:
 		_collider(Vector3(-162, -.16, z), Vector3(88, .32, 10.6))
 	_station()
+	var small := Geometry.new()
+	Evacuation.forecourt(small)
+	small.bake(self, true, false, 47, Landscape.Relief.weathered())
+	_sign("LAST   BUS", Vector3(9.81, 2.26, -11.473), .424, IVORY)
+	_sign("WEST  BRIDGE   /   18:00", Vector3(9.3, 1.68, -11.466), .245, IVORY)
 	_water_tower()
 	_approach()
 	_edge()
 	for i in PANELS.size():
 		_panel(PANELS[i], i + 1)
-	props.bake(self)
+	props.bake(self, true, true, 0, Landscape.Relief.weathered())
 	luminous.bake(self, false, false)
 
 
@@ -112,6 +118,7 @@ func _sign(caption: String, p: Vector3, height: float, color: Color, yaw := 0.0)
 	var label := Label3D.new()
 	label.text = caption
 	label.font = SIGN_FONT
+	label.visibility_range_end = 65 if height > .24 else 30
 	label.font_size = 92
 	label.pixel_size = height / 80.0
 	label.modulate = color
@@ -166,6 +173,8 @@ func _station() -> void:
 			props.box(Vector3(x, 1.56, z), Vector3(.86, .68, .61), IVORY)
 			props.box(Vector3(x, 1.6, z + .317), Vector3(.66, .32, .04), DARK)
 			_sign("8.8.8", Vector3(x, 1.63, z + .35), .13, GLOW)
+			if z > -5:
+				_sign("DIESEL" if x < 10 else "GAS", Vector3(x, .916, z + .335), .115, IVORY)
 			var hose := Vector3(x + .43, 1.69, z)
 			for offset in [
 				Vector3(.67, 1.44, 0),

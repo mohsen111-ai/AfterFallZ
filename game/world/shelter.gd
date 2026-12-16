@@ -2,6 +2,8 @@
 ## key combines the lot coordinates with the container name, never a node ID.
 extends Node3D
 
+const Relief = preload("res://world/relief.gd")
+const Evacuation = preload("res://world/evacuation.gd")
 const Geometry = preload("res://world/geometry.gd")
 const SIGN = preload("res://fonts/Anton-Regular.ttf")
 const PAINT := [
@@ -44,13 +46,13 @@ func build(design: int) -> void:
 			_home()
 		else:
 			_shop()
-	_shell.bake(self, true, true, 168)
+	_shell.bake(self, true, true, 168, Relief.weathered())
 	if design != 6:
 		_inside.bake_indirect()
 		# Small exterior fixtures share the nearby batch, outside the
 		# indoor light bake and the directional shadow pass.
 		_inside.append(_trim)
-	_inside.bake(self, true, false, 46)
+	_inside.bake(self, true, false, 46, Relief.weathered())
 	# Only mesh resources are needed after baking the reusable design.
 	_shell = null
 	_inside = null
@@ -483,10 +485,12 @@ func _home() -> void:
 	_extensions(_paint())
 	_shell.stamp("log_stack", Vector3(3, .01, 5.82), 2.48, PI / 2)
 	var side := -1 if _design == 1 else 1
-	# Family photographs above the desk. The cracked frames differ across homes.
+	Evacuation.home(_inside, _trim, side, _design)
+	# Framed prints above the writing desk.
 	for i in 3:
 		var center := Vector3(side * (1.68 + i * .74), 2.08 + .13 * (i % 2), -.785)
 		var tilt := Basis(Vector3.BACK, .15 if i == _design else 0)
+		Evacuation.photograph(_inside, center, tilt, i + _design)
 		_inside.box(center, Vector3(.58, .72, .05), WOOD, tilt)
 		_inside.box(center + Vector3.BACK * .03, Vector3(.51, .65, .016), TRIM, tilt)
 		_inside.box(

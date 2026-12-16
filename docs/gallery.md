@@ -1,4 +1,29 @@
-# AfterFallZ 0.6.0 · Homesteads
+# AfterFallZ 0.6.1 · Last bus out of Mercy Pass
+
+![Mercy Pass and Highway 17 in the evening](gallery/v61-pass.webp)
+
+Start at the **Last Bus** sign on the service shop. Look for a second message on the wall map inside the red house. The trail ends at the cones behind the stranded bus.
+
+## The same views before and after
+
+| 0.6.0 | 0.6.1 |
+|---|---|
+| ![Original fuel pumps](gallery/v60-forecourt-before.webp) | ![Evacuation sign and luggage beside the pumps](gallery/v61-forecourt.webp) |
+| ![Original pickup](gallery/v60-truck-before.webp) | ![Worn paint, weathered glass, grille and lamps](gallery/v61-truck.webp) |
+| ![Original red house interior](gallery/v60-inside-before.webp) | ![Mara’s wall map, table and framed landscapes](gallery/v61-inside.webp) |
+| ![Original road at night](gallery/v60-rain-before.webp) | ![Rain pools on Highway 17 after the lights come on](gallery/v61-rain.webp) |
+
+## On the road
+
+![Driving north to the convoy in the Conquer pickup](gallery/v61-drive.webp)
+
+Infected react to the speed of a collision. A slow bump pushes one aside. A fast hit can knock one down without stopping the car. Trees and buildings still stop the vehicle.
+
+![The bus, the handwritten log and abandoned luggage](gallery/v61-evac.webp)
+
+Captured in Godot 4.6.3 using the Mobile renderer on desktop with High settings. The [comparison script](../tests/atmosphere.gd) stages the same camera positions and times with the HUD hidden at 1280 × 720. The [driving script](../tests/vehicle_gallery.gd) stages the pickup and controls at 1600 × 720. Use an empty profile, set `AFZ_REPORT` to an existing directory and run with `--fixed-fps 60`. Android performance remains unmeasured for this version.
+
+## AfterFallZ 0.6.0 · Homesteads
 
 ![A three-tile timber shelter south of Mercy Pass with the shutter raised and a worktable inside](gallery/v60-entry.webp)
 

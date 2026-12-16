@@ -153,6 +153,19 @@ func strike(player: Vector3) -> bool:
 	return true
 
 
+# Drive emits once when an active capsule enters the moving chassis.
+func vehicle_contact(actor: Roamer, origin: Vector3, speed: float) -> void:
+	if actor.state == Roamer.State.DOWN:
+		return
+	if speed < 3:
+		actor.shove(origin)
+		return
+	var points := Survivor.RESILIENCE if speed >= 7 else 3
+	var damage := mini(Survivor.RESILIENCE, run.wounds.get(actor.anchor, 0) + points)
+	run.wounds[actor.anchor] = damage
+	actor.struck(origin, damage == Survivor.RESILIENCE)
+
+
 func shove(player: Vector3) -> void:
 	if target == null or cooldown > 0:
 		return

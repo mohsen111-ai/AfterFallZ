@@ -11,6 +11,23 @@ static var _water := ShaderMaterial.new()
 static var _soil := ShaderMaterial.new()
 static var _rings: Array[Vector3] = []
 static var _noise: ImageTexture
+static var _patina := ShaderMaterial.new()
+static var _road := ShaderMaterial.new()
+
+
+static func weathered() -> ShaderMaterial:
+	_materials()
+	return _patina
+
+
+static func road() -> ShaderMaterial:
+	_materials()
+	return _road
+
+
+static func grain() -> ImageTexture:
+	_materials()
+	return _noise
 
 
 static func _materials() -> void:
@@ -23,6 +40,10 @@ static func _materials() -> void:
 	var image := generator.get_seamless_image(128, 128)
 	image.generate_mipmaps()
 	_noise = ImageTexture.create_from_image(image)
+	_patina.shader = preload("res://world/patina.gdshader")
+	_patina.set_shader_parameter("grain", _noise)
+	_road.shader = preload("res://world/pavement.gdshader")
+	_road.set_shader_parameter("grain", _noise)
 	_soil.shader = preload("res://world/soil.gdshader")
 	_soil.set_shader_parameter("grain", _noise)
 	_water.shader = WATER_SHADER
@@ -133,6 +154,7 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	_materials()
 	mesh.surface_set_material(0, _soil)
 	var plot := MeshInstance3D.new()
+	plot.name = "Terrain"
 	plot.mesh = mesh
 	plot.visibility_range_end = 244
 	plot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -140,6 +162,9 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	var ground := CollisionShape3D.new()
 	ground.shape = mesh.create_trimesh_shape()
 	body.add_child(ground)
+	# Drive samples this exact surface at each wheel. Trees and rocks
+	# share the body, so only this one shape may be skipped by the hull.
+	body.set_meta("terrain_shape", ground)
 	if not water_indices.is_empty():
 		# Reuse the diagonals of the lake bed. Interpolating depth in UV.x
 		# keeps the foam on the shoreline, also across streamed cell seams.
@@ -156,6 +181,24 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 		var basin := ArrayMesh.new()
 		basin.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		_surface(cell, Vector3.ZERO, basin)
+
+
+# One small single-channel shade map per streamed cell. The unpainted
+# outside texels keep the two sides of every tile seam identical.
+static func shade_grove(cell: Node3D, trees: PackedVector2Array) -> void:
+	var shade := Image.create(64, 64, false, Image.FORMAT_R8)
+	for point in trees:
+		var p := point * .64 - Vector2(.5, .5)
+		var center := Vector2i(p.round())
+		for z in range(maxi(1, center.y - 2), mini(63, center.y + 3)):
+			for x in range(maxi(1, center.x - 2), mini(63, center.x + 3)):
+				var d := p.distance_squared_to(Vector2(x, z))
+				var value := 1.0 - smoothstep(.0, 5.4, d)
+				if value > shade.get_pixel(x, z).r:
+					shade.set_pixel(x, z, Color(value, 0, 0))
+	var material := _soil.duplicate() as ShaderMaterial
+	material.set_shader_parameter("canopy", ImageTexture.create_from_image(shade))
+	cell.get_node("Terrain").material_override = material
 
 
 static func water(parent: Node3D, p: Vector3, size: Vector2) -> void:

@@ -1,6 +1,7 @@
 ## Traversal landmarks. The sites live and die with their owning cell.
 extends Node3D
 
+const Evacuation = preload("res://world/evacuation.gd")
 const Geometry = preload("res://world/geometry.gd")
 const Atlas = preload("res://world/atlas.gd")
 const Relief = preload("res://world/relief.gd")
@@ -19,6 +20,19 @@ const ENTRIES := {
 	"South pool": Vector2(105, 293)
 }
 const NOTES := {
+	"dispatch":
+	(
+		"17 OCT   /   LAST MILE DISPATCH\n"
+		+ "One bag per person. Leave the rest by the pumps.\n"
+		+ "The driver can’t get the bus down here. Walk north to the red house.\n"
+		+ "Mara, if you’re reading this, your keys are still in the blue pickup.\n— Len"
+	),
+	"atlas":
+	(
+		"17 OCT   /   ON THE BACK OF THE MAP\n"
+		+ "Len, I took Dad’s small case and left yours by the map. I can see the bus from the porch.\n"
+		+ "If you get here after six, check the cones. The driver posts changes there.\n— Mara"
+	),
 	"bus":
 	(
 		"17 OCT   /   DRIVER’S LOG\n"
@@ -75,6 +89,9 @@ func build(cell: Node3D, key: Vector2i) -> void:
 			_bridge(origin)
 	if key == Vector2i(0, -1):
 		_convoy()
+		_readable("dispatch", Vector3(9.3, 2.06, -11.495), Vector3(3.69, 1.47, .088))
+	if key == Vector2i(-1, -1):
+		_readable("atlas", Vector3(-18.31, 1.985, -40.33), Vector3(2.26, 1.57, .1))
 	if key == Vector2i(-1, -2):
 		_clinic_route()
 	if key == Vector2i(1, -2):
@@ -94,12 +111,12 @@ func build(cell: Node3D, key: Vector2i) -> void:
 			_details.fallen("RedFox" if i % 2 == 0 else "Wolf", foot, .82 * i)
 			_small = true
 	if _large:
-		_art.bake(self, true, true, 176)
+		_art.bake(self, true, true, 176, Relief.weathered())
 	if _small:
 		_details.bake(self, true, false, 49)
 	_art = null
 	_details = null
-	if _large or _small:
+	if _large or _small or get_child_count() > 1:
 		cell.add_child(self)
 	else:
 		queue_free()
@@ -134,6 +151,21 @@ func _sign(p: Vector3, label: String, size: float) -> void:
 	text.position = p
 	text.visibility_range_end = 62
 	add_child(text)
+
+
+# Reading a wall sign must never add a solid lip to a wall or the road.
+func _readable(id: String, p: Vector3, size: Vector3) -> void:
+	var target := StaticBody3D.new()
+	target.collision_layer = 4
+	target.collision_mask = 0
+	var bounds := BoxShape3D.new()
+	bounds.size = size
+	var shape := CollisionShape3D.new()
+	shape.shape = bounds
+	shape.position = p
+	shape.set_meta("field", id + "/Read note")
+	target.add_child(shape)
+	add_child(target)
 
 
 func _note(p: Vector3, id: String) -> void:
@@ -204,6 +236,8 @@ func _bridge(p: Vector3) -> void:
 
 func _convoy() -> void:
 	_large = true
+	Evacuation.crows(self, Vector3(-5, 15, -60))
+	Evacuation.crossing(_details)
 	var bus := Vector3(2.2, -.19, -61)
 	_art.stamp("Bus", bus, 1, -.32)
 	_solid(bus, Vector3(2.8, 3.4, 8.25), -.32)

@@ -57,19 +57,20 @@ static func visual(id: int, mods: int, moving: bool, preview := false) -> Node3D
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		mesh.visibility_range_end = 108
 		mesh.lod_bias = 1.0 if moving or preview else .63
-		if moving or mods & Garage.TRAIL:
-			var material := ShaderMaterial.new()
-			material.shader = preload("res://motor/wheels.gdshader")
-			material.set_shader_parameter("axles", AXLES[model])
-			material.set_shader_parameter("front_lens", LENSES[model][0])
-			material.set_shader_parameter("rear_lens", LENSES[model][1])
-			material.set_shader_parameter("lift", .095 if mods & Garage.TRAIL else 0)
-			mesh.material_override = material
-			scene.set_meta("wheels", material)
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://motor/wheels.gdshader")
+		material.set_shader_parameter("grain", Relief.grain())
+		material.set_shader_parameter("axles", AXLES[model])
+		material.set_shader_parameter("front_lens", LENSES[model][0])
+		material.set_shader_parameter("rear_lens", LENSES[model][1])
+		material.set_shader_parameter("lift", .095 if mods & Garage.TRAIL else 0)
+		mesh.material_override = material
+		scene.set_meta("wheels", material)
 		if not preview:
 			Geometry.use_shadow_proxy(mesh, model)
 	if mods:
 		var extra := MeshInstance3D.new()
+		extra.name = "Accessories"
 		extra.mesh = Fittings.build(id, mods)
 		extra.visibility_range_end = 65
 		scene.add_child(extra)

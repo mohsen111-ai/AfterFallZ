@@ -453,6 +453,9 @@ func _check_valley() -> void:
 	var weather = game.district.weather
 	weather.refresh(22, 1.0, true)
 	_expect(
+		weather.Relief.road().get_shader_parameter("rain") > .95, "Wet pavement follows a rainstorm"
+	)
+	_expect(
 		weather.daylight < .1 and weather.rain > .95 and weather._lamps[0].visible,
 		"Rain and tower-powered lamps at night"
 	)
@@ -470,6 +473,26 @@ func _check_valley() -> void:
 		weather.daylight > .9 and weather.forecast == "Clear" and not weather._lamps[0].visible,
 		"Clear afternoon and automatic lights"
 	)
+	_expect(
+		weather.Relief.road().get_shader_parameter("rain") == 0.0,
+		"Clearing weather dries the pavement"
+	)
+	await _visit(Vector3(9.3, .05, -9.47), Vector3(9.3, 2.12, -11.47))
+	_tap(game.hud.center("use"))
+	_expect(
+		game.state == "pack" and game.pack.key == "dispatch/Read note",
+		"Read the evacuation order at the service shop"
+	)
+	if game.state == "pack":
+		game._back()
+	await _visit(Vector3(-17.64, .05, -42.14), Vector3(-18.31, 1.93, -40.33))
+	_tap(game.hud.center("use"))
+	_expect(
+		game.state == "pack" and game.pack.key == "atlas/Read note",
+		"Follow Mara’s message to the map inside the red house"
+	)
+	if game.state == "pack":
+		game._back()
 	await _visit(Vector3(2.1, 0, -53), Vector3(2.1, 1.33, -54.94))
 	_expect(
 		game._focused == "bus/Read note" and game.run.discovered.has("Last convoy"),

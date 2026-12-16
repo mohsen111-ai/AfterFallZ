@@ -235,6 +235,15 @@ func _forecourt() -> void:
 		),
 		"Accelerate and steer together, rotate the wheels and burn fuel"
 	)
+	var fittings = game.drive._accessories
+	_check(
+		(
+			fittings != null
+			and not fittings.basis.is_equal_approx(Basis.IDENTITY)
+			and fittings.basis.is_equal_approx(game.drive._wheels.get_shader_parameter("tilt"))
+		),
+		"Fitted accessories follow the body in a turn"
+	)
 	_tap(game.road.center("exit"))
 	_check(run.garage.driver == 0, "Exit is blocked while moving")
 	_tap(game.road.center("pause"))
@@ -312,6 +321,95 @@ func _stage(point: Vector3, yaw: float) -> void:
 	await _frames(4)
 
 
+func _contacts() -> void:
+	await _stage(Vector3(-2.6, 0, -32), PI)
+	var actor = game.infected.active[0]
+	var anchor: Vector3 = actor.anchor
+	var car: Dictionary = game.run.garage.cars[0]
+	var gloves: int = game.run.gloves
+	_drive_button("gas", true)
+	await _frames(178)
+	_drive_button("gas", false)
+	_check(
+		(
+			game.run.wounds.get(anchor, 0) == Survivor.RESILIENCE
+			and actor.collision_layer == 0
+			and game.run.gloves == gloves
+		),
+		"A road collision downs the patrol without consuming equipment"
+	)
+	_check(
+		car.pos.z < -54 and game.drive.speed > 12 and game.drive.warning == "",
+		"An infected contact does not stop the pickup or produce a road warning"
+	)
+	_check(
+		(
+			game.drive.camera.fov > 62
+			and game.drive.motor._asphalt.playing
+			and not game.drive.motor._gravel.playing
+		),
+		"The camera opens up and road noise follows speed"
+	)
+	game._command("pause")
+	_check(not game.drive.motor._asphalt.playing, "Pause silences the tire layer")
+	game._command("title")
+	game._command("continue")
+	await _frames(8)
+	_check(
+		game.run.wounds.get(anchor, 0) == Survivor.RESILIENCE and not game.infected.active.has(0),
+		"Continue remembers the road encounter"
+	)
+	await _stage(Vector3(-2.6, 0, -43), PI)
+	actor = game.infected.active[0]
+	actor.position = Vector3(-2.6, .03, -46.1)
+	_drive_button("gas", true)
+	await _frames(26)
+	_drive_button("gas", false)
+	_check(
+		(
+			actor.state == actor.State.STAGGER
+			and not game.run.wounds.has(actor.anchor)
+			and game.drive.speed > 1
+		),
+		"A parking-speed nudge pushes the patrol aside"
+	)
+	await _stage(Vector3(-2.6, 0, -39), 0)
+	actor = game.infected.active[0]
+	actor.position = Vector3(-2.6, .03, -44.5)
+	_drive_button("reverse", true)
+	await _frames(80)
+	_drive_button("reverse", false)
+	_check(
+		game.run.wounds.get(actor.anchor, 0) == 3 and game.drive.speed < -4,
+		"One reversing contact counts once while the bumper overlaps a patrol"
+	)
+	await _stage(Vector3(24, 0, 3), PI / 2)
+	_drive_button("gas", true)
+	await _frames(90)
+	_drive_button("gas", false)
+	var stop: Vector3 = game.run.garage.cars[0].pos
+	_check(game.drive.speed == 0 and stop.x < 28, "The terrain exception preserves solid trees")
+	_drive_button("reverse", true)
+	await _frames(66)
+	_drive_button("reverse", false)
+	_check(game.run.garage.cars[0].pos.x < stop.x - 2, "Reverse away from a tree off road")
+	await _stage(Vector3(24, 0, 0), PI / 2)
+	car = game.run.garage.cars[0]
+	_drive_button("gas", true)
+	await _frames(145)
+	_drive_button("gas", false)
+	_check(
+		(
+			car.pos.x > 36
+			and car.pos.y > 1
+			and game.drive.rough
+			and game.drive.motor._gravel.playing
+			and not game.drive.motor._asphalt.playing
+		),
+		"Climb the hillside east of the pumps with suspension and loose-surface audio"
+	)
+
+
 func _route() -> void:
 	await _stage(Vector3(-222, 0, 175), PI / 2.0)
 	var car: Dictionary = game.run.garage.cars[0]
@@ -347,6 +445,12 @@ func _route() -> void:
 		"Service shop collision stops travel and damages bodywork"
 	)
 	_drive_button("gas", false)
+	_check(game.drive.warning.is_empty(), "A solid impact does not flash a blocked banner")
+	var stopped: Vector3 = car.pos
+	_drive_button("reverse", true)
+	await _frames(70)
+	_drive_button("reverse", false)
+	_check(car.pos.z > stopped.z + 2, "The pickup can back away from a solid impact")
 	await _stage(Vector3(236, 0, -248), -PI / 2)
 	_drive_button("gas", true)
 	await _frames(144)
@@ -355,6 +459,11 @@ func _route() -> void:
 		"Deep lake water stops entry at the shore"
 	)
 	_drive_button("gas", false)
+	stopped = game.run.garage.cars[0].pos
+	_drive_button("reverse", true)
+	await _frames(70)
+	_drive_button("reverse", false)
+	_check(game.run.garage.cars[0].pos.x > stopped.x + 2, "Reverse uphill from a lakeshore stop")
 	await _stage(Vector3(0, 0, 489), 0)
 	_drive_button("gas", true)
 	await _frames(180)
@@ -509,6 +618,7 @@ func _run() -> void:
 	_controls()
 	await _forecourt()
 	await _fleet()
+	await _contacts()
 	await _route()
 	_saves()
 	game.queue_free()

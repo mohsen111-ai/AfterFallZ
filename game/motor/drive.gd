@@ -1,5 +1,7 @@
 ## Fixed-step driving. A single active controller moves a streamed vehicle.
 extends Node3D
+signal contact(actor: CharacterBody3D, origin: Vector3, velocity: float)
+
 const Garage = preload("res://motor/garage.gd")
 const Vehicles = preload("res://world/vehicles.gd")
 const Walker = preload("res://player/walker.gd")
@@ -10,7 +12,7 @@ var garage: Garage
 var fleet: Vehicles
 var camera := Camera3D.new()
 var lamp := SpotLight3D.new()
-var motor := AudioStreamPlayer.new()
+var motor := preload("res://motor/road_sound.gd").new()
 var speed := 0.0
 var steer := 0.0
 var roll := 0.0
@@ -21,12 +23,17 @@ var orbit := 0.0
 var elevation := 0.0
 var _orbit_delay := 0.0
 var _arm := 7.6
-var _rpm := 1.0
+var _touching: Array[RID] = []
+var _pitch := 1.0
+var _anchor_y := 0.0
+var _body_lean := Vector2.ZERO
 var _timer := 0.0
 var _hull := PhysicsShapeQueryParameters3D.new()
+var _contacts := PhysicsShapeQueryParameters3D.new()
 var _box := BoxShape3D.new()
 var _body: StaticBody3D
 var _wheels: ShaderMaterial
+var _accessories: Node3D
 var _follow_yaw := 0.0
 var _axis: Vector4
 
@@ -42,8 +49,10 @@ func _ready() -> void:
 	lamp.spot_attenuation = .72
 	lamp.hide()
 	add_child(motor)
+	_contacts.collision_mask = 2
+	_contacts.shape = BoxShape3D.new()
 	_hull.shape = _box
-	_hull.collision_mask = 3
+	_hull.collision_mask = 1
 
 
 func reset(vehicles: Vehicles) -> void:
@@ -51,7 +60,8 @@ func reset(vehicles: Vehicles) -> void:
 	garage = vehicles.garage
 	_body = null
 	_wheels = null
-	motor.stop()
+	_accessories = null
+	motor.silence()
 	lamp.hide()
 	speed = 0
 	warning = ""
@@ -62,10 +72,12 @@ func enter(id: int, walker: Walker) -> void:
 	var car: Dictionary = garage.cars[id]
 	car.seen = true
 	_body = fleet.active[id]
-	fleet.refresh(id)
-	_wheels = _body.get_node("Vehicle").get_meta("wheels")
+	_refresh_model(id)
 	_axis = Vehicles.AXLES[Garage.name_of(id)]
-	_box.size = Garage.PARKED[id][3] - Vector3(.03, .25, 0)
+	_box.size = Garage.PARKED[id][3] - Vector3(.12, .28, .16)
+	# Cover the full parked footprint. At low speed the walker physics
+	# pushes an actor away before it can enter the narrower clearance hull.
+	_contacts.shape.size = _box.size + Vector3(.16, 0, .22)
 	_hull.exclude = [_body.get_rid(), walker.get_rid()]
 	speed = 0
 	steer = 0
@@ -86,8 +98,11 @@ func enter(id: int, walker: Walker) -> void:
 	walker.collision_layer = 0
 	walker.position = _body.position
 	walker.stop()
-	if motor.stream == null:
-		motor.stream = _engine()
+	_pitch = {"Doutrive": 1.11, "Shvan": .88, "Bokaroo": .95, "Conquer": 1.0}[Garage.name_of(id)]
+	_touching.clear()
+	_anchor_y = _body.position.y
+	_body_lean = Vector2.ZERO
+	camera.fov = 61
 	_refresh_camera(0)
 	camera.make_current()
 
@@ -138,9 +153,11 @@ func leave(walker: Walker) -> String:
 
 
 func audio(playing: bool) -> void:
-	if garage == null or garage.driver < 0 or not playing or garage.fault(garage.driver) != "":
-		if motor.playing:
-			motor.stop()
+	if garage == null or garage.driver < 0 or not playing:
+		motor.silence()
+	elif garage.fault(garage.driver) != "":
+		# A vehicle coasting without fuel still makes tire noise.
+		motor.stop()
 	elif not motor.playing:
 		motor.volume_db = -22
 		motor.play()
@@ -164,25 +181,43 @@ func tick(delta: float, input: Vector2, braking: bool, walker: Walker) -> void:
 		limit *= .86 if trail else .52
 	var running := garage.fault(id).is_empty()
 	var pedal := input.y if running and not braking else 0.0
+	var previous := speed
 	var target := pedal * (limit if pedal >= 0 else 5.7)
 	var slowing := braking or pedal * speed < 0 or not running
 	var acceleration: float = spec[3] if pedal else (3.1 if rough else 1.92)
 	if slowing:
 		acceleration = 12.5
 	speed = move_toward(speed, target, acceleration * delta)
-	steer = move_toward(steer, -input.x, delta * 3.8)
+	# A short tap should correct a lane, a hold should turn tightly at low speed.
+	var response := 5.7 if steer * input.x >= 0 else 3.45
+	steer = move_toward(steer, -input.x, delta * response)
 	_timer = maxf(0, _timer - delta)
 	if _timer == 0:
 		warning = ""
 	if absf(speed) > .001:
-		var turning := steer * lerpf(.57, .19, clampf(absf(speed) / 17, 0, 1))
+		var turning := steer * lerpf(.64, .155, smoothstep(2, 17, absf(speed)))
 		if rough and not trail:
 			turning *= .75
 		_step(id, car, delta, turning)
-	gear = 0 if speed < 0 else (3 if speed > 12.5 else (2 if speed > 6.5 else 1))
-	_rpm = move_toward(_rpm, .87 + absf(speed) * .205 / maxi(1, gear), delta * 3)
-	motor.pitch_scale = _rpm
-	motor.volume_db = -23.0 + absf(pedal) * 4.0 + minf(absf(speed) * .23, 4)
+	var pace := absf(speed)
+	if speed < 0:
+		gear = 0
+	elif pace > (11.4 if gear == 3 else 12.5):
+		gear = 3
+	elif pace > (5.35 if gear >= 2 else 6.5):
+		gear = 2
+	else:
+		gear = 1
+	motor.mix_road(delta, pace, gear, absf(pedal), rough, _pitch)
+	var pitch := clampf((speed - previous) / delta, -15, 8) * .003
+	var lean := steer * smoothstep(0, 8, pace) * .054
+	_body_lean = _body_lean.lerp(Vector2(pitch, lean), 1 - exp(-delta * 8))
+	# Rotate only the sprung parts around axle height. The tires follow
+	# the road and the fitted rack stays attached through turns and braking.
+	var tilt := Basis.from_euler(Vector3(-_body_lean.x, 0, _body_lean.y))
+	_wheels.set_shader_parameter("tilt", tilt)
+	if _accessories:
+		_accessories.transform = Transform3D(tilt, (Vector3.UP - tilt.y) * _axis.y)
 	audio(true)
 	walker.position = _body.position
 	walker.stop()
@@ -193,28 +228,43 @@ func tick(delta: float, input: Vector2, braking: bool, walker: Walker) -> void:
 	_wheels.set_shader_parameter("signals", Vector2(1.5 if lamp.visible else 0.0, rear))
 
 
+func _refresh_model(id: int) -> void:
+	fleet.refresh(id)
+	var model := _body.get_node("Vehicle")
+	_wheels = model.get_meta("wheels")
+	_accessories = model.get_node_or_null("Accessories")
+
+
 func _step(id: int, car: Dictionary, delta: float, turn: float) -> void:
 	var ds := speed * delta
 	var yaw := wrapf(car.yaw + ds * tan(turn) / (_axis.z - _axis.w), -PI, PI)
 	var next := _body.position + Vector3.BACK.rotated(Vector3.UP, yaw) * ds
 	var pose := Vehicles.pose(id, next, yaw)
 	var block := _blocked(pose)
+	# A corner sweeping into a post or bank must not pin a reversing car.
+	if block != "" and absf(turn) > .001:
+		yaw = car.yaw
+		next = _body.position + Vector3.BACK.rotated(Vector3.UP, yaw) * ds
+		pose = Vehicles.pose(id, next, yaw)
+		block = _blocked(pose)
 	if block != "":
-		if block == "Blocked":
+		if block == "solid":
 			garage.impact(id, absf(speed))
+			motor.bump(absf(speed))
 		speed = 0
 		_timer = .85
-		warning = block
+		warning = "" if block == "solid" else block
 		return
+	warning = ""
 	_body.transform = pose
+	_check_contacts(pose.origin)
 	car.pos = pose.origin
 	car.yaw = yaw
 	roll = fmod(roll + ds / (_axis.y * (1.095 if car.mods & Garage.TRAIL else 1.0)), TAU)
 	var old: int = car.mods
 	garage.wear(id, absf(ds) * .001, rough)
 	if old != car.mods:
-		fleet.refresh(id)
-		_wheels = _body.get_node("Vehicle").get_meta("wheels")
+		_refresh_model(id)
 
 
 func _blocked(pose: Transform3D) -> String:
@@ -227,10 +277,29 @@ func _blocked(pose: Transform3D) -> String:
 		var axle := pose * Vector3(0, 0, end)
 		if Relief.water_depth(axle) > .19:
 			return "Deep water"
-	_hull.transform = pose.translated_local(Vector3.UP * (_box.size.y * .5 + .25))
-	if not get_world_3d().direct_space_state.intersect_shape(_hull, 1).is_empty():
-		return "Blocked"
+	_hull.transform = pose.translated_local(Vector3.UP * (_box.size.y * .5 + .28))
+	for hit in get_world_3d().direct_space_state.intersect_shape(_hull, 8):
+		var solid: CollisionObject3D = hit.collider
+		if solid.has_meta("terrain_shape"):
+			var owner := solid.shape_find_owner(hit.shape)
+			if solid.shape_owner_get_owner(owner) == solid.get_meta("terrain_shape"):
+				continue
+		return "solid"
 	return ""
+
+
+# The hull already has the accepted next pose. Only query actor layer 2 after
+# clearing the world, so a survivor behind a wall cannot take contact damage.
+func _check_contacts(origin: Vector3) -> void:
+	_contacts.transform = _hull.transform
+	var current: Array[RID] = []
+	for hit in get_world_3d().direct_space_state.intersect_shape(_contacts, 8):
+		if not hit.collider is CharacterBody3D:
+			continue
+		current.append(hit.rid)
+		if not _touching.has(hit.rid):
+			contact.emit(hit.collider, origin, absf(speed))
+	_touching = current
 
 
 func _refresh_camera(delta: float) -> void:
@@ -241,7 +310,10 @@ func _refresh_camera(delta: float) -> void:
 		elevation = move_toward(elevation, 0, delta * 3.5)
 	_follow_yaw = lerp_angle(_follow_yaw, car.yaw, 1 - exp(-delta * 8))
 	var front := Vector3.BACK.rotated(Vector3.UP, _follow_yaw + orbit)
-	var anchor := _body.position + Vector3.UP * 1.3
+	_anchor_y = lerpf(_anchor_y, _body.position.y, 1 - exp(-delta * 11))
+	camera.fov = lerpf(camera.fov, 61 + 5 * smoothstep(4, 19, absf(speed)), 1 - exp(-delta * 4))
+	var anchor := _body.position
+	anchor.y = _anchor_y + 1.3
 	var arm := -front * 7.0 + Vector3.UP * (2.7 + elevation)
 	var ray := PhysicsRayQueryParameters3D.create(anchor, anchor + arm, 1, _hull.exclude)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
@@ -266,25 +338,3 @@ func _refresh_camera(delta: float) -> void:
 		lamp.spot_range = 42 if car.mods & Garage.LAMPS else 25
 		lamp.spot_angle = 33 if car.mods & Garage.LAMPS else 28
 		lamp.light_energy = 7 if car.mods & Garage.LAMPS else 4.5
-
-
-# One loop generated on first use. RPM and load adjust pitch and gain.
-static func _engine() -> AudioStreamWAV:
-	const RATE := 22050
-	var samples := PackedByteArray()
-	samples.resize(RATE * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 850
-	for i in RATE:
-		var t := TAU * i / RATE
-		var phase := t * 41 + .085 * sin(t * 6)
-		var bass := sin(phase) + .63 * sin(phase * 2) + .28 * sin(phase * 3 + .2)
-		var grit := .24 * sin(phase * 5) + .13 * sin(phase * 7) + rng.randf_range(-.1, .1)
-		samples.encode_s16(i * 2, int((bass + grit) * (.92 + .08 * cos(t * 9)) * 12200))
-	var sound := AudioStreamWAV.new()
-	sound.mix_rate = RATE
-	sound.format = AudioStreamWAV.FORMAT_16_BITS
-	sound.data = samples
-	sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	sound.loop_end = RATE
-	return sound
