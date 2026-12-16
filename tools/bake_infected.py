@@ -27,12 +27,16 @@ for loop in mesh.loops:
     colors.data[loop.index].color = (*rgb.from_srgb_to_scene_linear(), 1)
 # Project onto the face in bind space. UVs deform with the head so the
 # sockets stay in place even as the character hunches and turns.
+# Store the rest pose for cloth patterns independently of the facial UVs.
+# The second tile is the back of the garment, without pockets or fasteners.
+cloth = mesh.uv_layers.new(name="Tailoring", do_init=False)
 for face in mesh.polygons:
     x, y, z = face.center
     scalp = y > 7.4 or (y > 7.13 and x < 0) or (y > 6.91 and x < -.29)
     for i in face.loop_indices:
         point = mesh.vertices[mesh.loops[i].vertex_index].co
-        uv = mesh.uv_layers.active.data[i]
+        cloth.data[i].uv = (.5 + point.z / 8 + int(x < -.13), point.y / 8)
+        uv = mesh.uv_layers[0].data[i]
         uv.uv = (0, 0)
         if scalp:
             colors.data[i].color = (.01, .03, .75, 1)
@@ -40,6 +44,7 @@ for face in mesh.polygons:
             uv.uv = (.5 + point.z, point.y - 6.5)
         elif colors.data[i].color[0] > .97 and (y < 4.32 or (y > 5.92 and z < -.26)):
             colors.data[i].color = (.6, .018, .62, 1)
+mesh.uv_layers.active_index = 0
 mesh.materials.clear()
 mesh.color_attributes.active_color_index = 0
 mesh.color_attributes.render_color_index = 0

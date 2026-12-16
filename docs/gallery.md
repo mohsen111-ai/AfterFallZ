@@ -1,4 +1,35 @@
-# AfterFallZ 0.6.1 · Last bus out of Mercy Pass
+# AfterFallZ 0.6.2 · Alder Creek
+
+![View from the convoy to the clock tower, market and Willow Bridge turn](gallery/v62-crossing.webp)
+
+The clock stopped during the evacuation. Across the road, the market has lost part of its awning. The clinic’s white cross is visible above the rooftops on the approach from Mercy Pass.
+
+## Same camera, same hour
+
+| 0.6.1 | 0.6.2 |
+|---|---|
+| ![Market and post office with matching shopfronts](gallery/v61-town-before.webp) | ![Raised market roof and clock tower](gallery/v62-town.webp) |
+| ![Original patrol at the convoy](gallery/v61-walker-before.webp) | ![Road crew vest and facial details](gallery/v62-walker.webp) |
+| ![Original kitchen](gallery/v61-kitchen-before.webp) | ![Sunlight across the floor in the red house](gallery/v62-kitchen.webp) |
+| ![Original homes](gallery/v61-houses-before.webp) | ![New gable, dormers, planted yards and pavement](gallery/v62-houses.webp) |
+| ![Forecourt with flat mountain silhouettes](gallery/v61-route-before.webp) | ![Ridgelines above the pumps](gallery/v62-route.webp) |
+
+## Around the district
+
+| Alder Market | Post office |
+|---|---|
+| ![Torn canvas over the boarded storefront](gallery/v62-market.webp) | ![A stopped clock above the colonnade](gallery/v62-post.webp) |
+| ![Medical cross above the clinic](gallery/v62-clinic.webp) | ![Highway north from the station](gallery/v62-road.webp) |
+
+## Near the convoy
+
+![Infected searching near the bus](gallery/v62-scan4.webp)
+
+Three clothing patterns share one animated model. The game varies fabric colors, hair and posture. The new head and shoulder movements layer over the existing animation clips.
+
+Captured in Godot 4.6.3 on desktop using the Mobile renderer on High at 1280 × 720. The [capture script](../tests/art_direction.gd) hides the HUD, sets the hour and camera, and stages the infected. The left column uses the 0.6.1 source. For a repeat capture, set `AFZ_REPORT` to an existing output folder, use a fresh player profile and run `godot --path game --rendering-method mobile --resolution 1280x720 --fixed-fps 60 --script "$PWD/tests/art_direction.gd"`. See the [desktop rendering counts](../README.md) for both presets. Phone performance still needs measurement.
+
+## AfterFallZ 0.6.1 · Last bus out of Mercy Pass
 
 ![Mercy Pass and Highway 17 in the evening](gallery/v61-pass.webp)
 

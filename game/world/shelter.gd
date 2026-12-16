@@ -2,6 +2,7 @@
 ## key combines the lot coordinates with the container name, never a node ID.
 extends Node3D
 
+const Facades = preload("res://world/facades.gd")
 const Relief = preload("res://world/relief.gd")
 const Evacuation = preload("res://world/evacuation.gd")
 const Geometry = preload("res://world/geometry.gd")
@@ -46,13 +47,14 @@ func build(design: int) -> void:
 			_home()
 		else:
 			_shop()
-	_shell.bake(self, true, true, 168, Relief.weathered())
+	var material := Relief.weathered() if design == 6 else Relief.house()
+	_shell.bake(self, true, true, 168, material)
 	if design != 6:
 		_inside.bake_indirect()
 		# Small exterior fixtures share the nearby batch, outside the
 		# indoor light bake and the directional shadow pass.
 		_inside.append(_trim)
-	_inside.bake(self, true, false, 46, Relief.weathered())
+	_inside.bake(self, true, false, 46, material)
 	# Only mesh resources are needed after baking the reusable design.
 	_shell = null
 	_inside = null
@@ -135,15 +137,6 @@ func _walls() -> void:
 				TRIM
 			)
 		_shell.box(Vector3(4.85 * side, .13, 0), Vector3(.1, .24, 9.83), WOOD)
-		for i in 12:
-			if i in range(4, 10) or _style in [2, 10]:
-				continue
-			_trim.box(
-				Vector3(5.105 * side, .19 + .26 * i, 0),
-				Vector3(.022, .032, 10.04),
-				paint.darkened(.18)
-			)
-		_trim.box(Vector3(side * 3, .5, 5.105), Vector3(4, .17, .05), paint.darkened(.24))
 	_inside.box(Vector3(0, 1.52, -4.89), Vector3(9.8, 3.04, .03), PLASTER)
 	_shell.box(Vector3(0, 2.45, 5), Vector3(2.22, .16, .31), TRIM)
 	# Hand-laid boards and exposed beams.
@@ -164,9 +157,14 @@ func _walls() -> void:
 		_inside.box(Vector3(0, 3.04, 2 * i - 4.97), Vector3(9.86, .21, .16), WOOD)
 	_shell.box(Vector3(0, .005, 7.65), Vector3(2.24, .026, 5.3), Color("91846c"))
 	_shell.box(Vector3(0, .03, 5.49), Vector3(1.62, .03, .72), WOOD)
-	_porch()
-	_shell.stamp("plant_bushDetailed", Vector3(5.03, 0, 5.74), 2.24)
-	_shell.stamp("plant_bushDetailed", Vector3(-3.28, 0, 5.55), 1.58)
+	if _design < 3:
+		_porch()
+	elif _design == 5:
+		for x in [-4.26, -1.46, 1.46, 4.26]:
+			_block(Vector3(x, 1.46, 6.6), Vector3(.42, 2.92, .42))
+	_trim.stamp("plant_bushDetailed", Vector3(5.03, 0, 5.74), 2.24)
+	_trim.stamp("plant_bushDetailed", Vector3(-3.28, 0, 5.55), 1.58)
+	Facades.garden(_trim, _style)
 	# An abandoned yard with a gap at the lane.
 	for x in [-8, 8]:
 		for z in [-6, -3, 0, 3, 6]:
@@ -446,7 +444,7 @@ func _extensions(paint: Color) -> void:
 				_shell.box(
 					Vector3(side * 6.34, .22 + i * .29, -2.48), Vector3(2.56, .22, .09), tone
 				)
-			_shell.stamp("log_stack", Vector3(side * 6.38, .02, -.88), 2.22, PI / 2)
+			_trim.stamp("log_stack", Vector3(side * 6.38, .02, -.88), 2.22, PI / 2)
 		2:
 			# A projecting bay with a recessed frame and a boarded side.
 			_wall(Vector3(-3, .56, 5.58), Vector3(3.24, 1.12, 1.16), paint.darkened(.22))
@@ -481,9 +479,10 @@ func _extensions(paint: Color) -> void:
 
 
 func _home() -> void:
+	Facades.house(_shell, _trim, _style)
 	_roof(_paint())
 	_extensions(_paint())
-	_shell.stamp("log_stack", Vector3(3, .01, 5.82), 2.48, PI / 2)
+	_trim.stamp("log_stack", Vector3(3, .01, 5.82), 2.48, PI / 2)
 	var side := -1 if _design == 1 else 1
 	Evacuation.home(_inside, _trim, side, _design)
 	# Framed prints above the writing desk.
@@ -531,9 +530,13 @@ func _home() -> void:
 
 
 func _shop() -> void:
-	var color: Color = [RUST, Color("28655d"), Color("ac6c2f")][_design - 3]
-	_shell.box(Vector3(0, 3.75, 5.14), Vector3(10.16, 1.26, .3), color)
-	_shell.box(Vector3(0, 4.39, 5.14), Vector3(10.3, .11, .4), TRIM)
+	var color: Color = [RUST, Color("28655d"), Color("394952")][_design - 3]
+	# Put the lettering at the outer edge of the postal colonnade so
+	# the cornice cannot cut across it at standing eye height.
+	var depth := 2.28 if _design == 5 else .3
+	var center := 4.99 + depth * .5
+	_shell.box(Vector3(0, 3.75, center), Vector3(10.16, 1.26, depth), color)
+	_shell.box(Vector3(0, 4.39, center), Vector3(10.3, .11, depth + .1), TRIM)
 	var label := Label3D.new()
 	label.text = ["ALDER  MARKET", "+   CLINIC", "POST   OFFICE"][_design - 3]
 	label.font = SIGN
@@ -541,16 +544,10 @@ func _shop() -> void:
 	label.pixel_size = .008
 	label.modulate = TRIM
 	label.outline_size = 0
-	label.position = Vector3(0, 3.77, 5.32)
+	label.position = Vector3(0, 3.77, 5.02 + depth)
 	label.visibility_range_end = 110
 	add_child(label)
-	for i in 14:
-		_shell.box(
-			Vector3(i * .65 - 4.22, 2.794, 6.12),
-			Vector3(.65, .12, 2.32),
-			TRIM if i % 2 else color,
-			Basis(Vector3.RIGHT, .11)
-		)
+	Facades.storefront(_shell, _trim, _inside, _design)
 	_prop("kitchenFridge", Vector3(-4.1, .025, -4.46), 2.28, 0, "Refrigerator")
 	for i in 4:
 		_prop("bookcaseOpen", Vector3(-2.7 + i * 1.2, .03, -4.52), 2.38)

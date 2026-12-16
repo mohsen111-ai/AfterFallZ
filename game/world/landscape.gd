@@ -41,7 +41,7 @@ func _ready() -> void:
 	ground = Geometry.new()
 	add_child(_horizon)
 	_ridges()
-	ground.bake(_horizon, true, false)
+	ground.bake(_horizon, true, false, 0, Relief.ranges())
 	ground = null
 	for i in 11:
 		var design := Shelter.new()
@@ -360,8 +360,8 @@ func _prepare_foliage() -> void:
 		var mesh: Mesh = Geometry.model(key)
 		var material: StandardMaterial3D = _meshes.pine.surface_get_material(0).duplicate()
 		material.albedo_color = Color("b29675") if key.ends_with("_fall") else Color("8a9d78")
-		if key.begins_with("tree_pine"):
-			material.albedo_color = Color("758d80")
+		if key.begins_with("tree_") and not key.ends_with("_fall"):
+			material.albedo_color = Color.WHITE
 		if key.begins_with("rock") or key.begins_with("stump") or key == "log_large":
 			material.albedo_color = Color("ada997")
 		mesh.surface_set_material(0, material)
@@ -369,7 +369,7 @@ func _prepare_foliage() -> void:
 	for key in _meshes:
 		if key == "pine" or key.begins_with("tree_"):
 			_casters[key] = _crown(key)
-			_meshes[key] = _tree_lod(_meshes[key], _casters[key])
+			_meshes[key] = _tree_lod(_meshes[key], _casters[key], key)
 	for mesh in _meshes.values():
 		var material: StandardMaterial3D = mesh.surface_get_material(0)
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -393,7 +393,7 @@ func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> 
 			continue
 		var bank := y < -.07
 		var point := Vector3(local.x, y - .045, local.y)
-		var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.52, 1.12))
+		var basis := Basis(Vector3.UP, i).scaled(Vector3.ONE * rng.randf_range(.68, 1.16))
 		if bank:
 			basis = basis.scaled(Vector3(1, 1.87, 1))
 		if y > .01 or bank:
@@ -456,7 +456,7 @@ func _crown(key: String) -> ArrayMesh:
 
 # Both index sets live in one surface. Godot selects the simpler outline
 # with distance, without duplicating nodes or adding visible draw calls.
-func _tree_lod(source: Mesh, distant: Mesh) -> ArrayMesh:
+func _tree_lod(source: Mesh, distant: Mesh, key: String) -> ArrayMesh:
 	var arrays := source.surface_get_arrays(0)
 	var outline := distant.surface_get_arrays(0)
 	arrays[Mesh.ARRAY_TANGENT] = null
@@ -465,6 +465,24 @@ func _tree_lod(source: Mesh, distant: Mesh) -> ArrayMesh:
 		arrays[slot].append_array(outline[slot])
 	if arrays[Mesh.ARRAY_INDEX] == null:
 		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(first))
+	if key.begins_with("tree_") and not key.ends_with("_fall"):
+		# Apply the same palette to both LODs in the copied arrays. The
+		# originals stay untouched across repeated district loads.
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var height := source.get_aabb().size.y
+		var conifer := key.begins_with("tree_pine")
+		var green := Color("465a48") if conifer else Color("717344")
+		for i in colors.size():
+			if colors[i].g > colors[i].r:
+				var gain := (
+					.75 + .33 * vertices[i].y / height + .18 * normals[i].y + .062 * normals[i].x
+				)
+				colors[i] = green * Color(gain, gain, gain)
+			else:
+				colors[i] *= Color(.68, .71, .66)
+		arrays[Mesh.ARRAY_COLOR] = colors
 	var reduced := PackedInt32Array(range(first, arrays[Mesh.ARRAY_VERTEX].size()))
 	var result := ArrayMesh.new()
 	# MultiMesh chooses a level for the batch. Individual instance scales
@@ -674,27 +692,47 @@ func _strip(center: Vector3, east: bool) -> void:
 
 
 func _ridges() -> void:
+	# Stagger the faces of three mountain chains. The high chain has
+	# split, snow-lit tops, the near one a ragged fringe of spruce.
 	for layer in 3:
-		var count := 100
+		var count := 114
 		var points: Array[Vector3] = []
-		var radius := 205.0 + layer * 32.0
+		var radius := 205.0 + layer * 31.0
 		for i in count:
-			var a := TAU * i / count
-			var elevation := (
-				0.06 + layer * .065 + .056 * sin(5 * a + layer) + rng.randf_range(-.024, .06)
-			)
+			var a := TAU * i / count + layer * .156
 			var dir := Vector3(cos(a), 0, sin(a))
-			# Keep a saddle in the mountains at sunset.
-			elevation *= 1.0 - .6 * pow(maxf(0.0, dir.dot(Vector3(.18, 0, -.984))), 42)
-			points.append(dir * radius + Vector3.UP * radius * elevation)
+			var relief := .04 * sin(5 * a + layer) + .021 * cos(11 * a + layer * 3.2)
+			var height := .068 + layer * .094 + relief + rng.randf_range(-.024, .032 + layer * .025)
+			height *= 1.0 - .62 * pow(maxf(0.0, dir.dot(Vector3(.18, 0, -.984))), 42)
+			points.append(dir * radius + Vector3.UP * radius * height)
 		for i in count:
 			var a := points[i]
 			var b := points[(i + 1) % count]
-			var c := Vector3(a.x * .94, -2, a.z * .94)
-			var d := Vector3(b.x * .94, -2, b.z * .94)
-			var stone := Color("354349").lightened(.055 * layer)
-			ground.tri(a, b, c, stone.lightened(rng.randf_range(0, .06)))
-			ground.tri(c, b, d, stone.darkened(.06))
+			var c := Vector3(a.x * .92, -9, a.z * .92)
+			var d := Vector3(b.x * .92, -9, b.z * .92)
+			var stone := Color(layer * .5, rng.randf_range(.15, .94), 0)
+			var spur := c.lerp(d, rng.randf_range(-.52, 1.38)) * .956
+			spur.y = maxf(-7, minf(a.y, b.y) * rng.randf_range(.33, .76))
+			ground.tri(a, spur, c, stone)
+			ground.tri(c, spur, d, stone)
+			ground.tri(d, spur, b, stone)
+			if layer == 2 and minf(a.y, b.y) > 63:
+				var snow := Color(1, stone.g, .86)
+				var cleft := a.lerp(spur, rng.randf_range(.13, .56))
+				ground.tri(a, b, cleft, snow)
+				ground.tri(cleft, b, spur, stone)
+			else:
+				ground.tri(a, b, spur, stone)
+			if layer == 0:
+				for j in 5:
+					var root := a.lerp(b, (j + .5) / 5.) - Vector3.UP * .48
+					var edge := (b - a) * .117
+					ground.tri(
+						root - edge,
+						root + edge,
+						root + Vector3.UP * rng.randf_range(1.6, 5.1),
+						stone
+					)
 
 
 func _utility_lines() -> void:
@@ -728,26 +766,47 @@ func _utility_lines() -> void:
 func _pine(leaves: Color) -> Mesh:
 	var pine := Geometry.new()
 	pine.beam(Vector3.DOWN * .2, Vector3.UP * 6.1, .2, Color("48342b"), .09, 5)
+	# A folded, asymmetric spray on each bough. The broad inner skirt
+	# closes the canopy from below even when looking up at the trunk.
+	for level in 5:
+		var count := 7 if level < 3 else 5
+		var radius := 2.52 - level * .429
+		var core := Vector3.UP * (2.68 + 1.34 * level)
+		var peak := core + Vector3.UP * (3.1 - .174 * level)
+		var underside := core + Vector3.UP * .28
+		var shade := leaves.darkened(.25 - level * .031)
+		var inner := PackedVector3Array()
+		for j in count:
+			var angle := level * 1.967 + j * TAU / count
+			var axis := Vector3(cos(angle), 0, sin(angle))
+			var reach := radius * (.49 + .105 * sin(j * 7.81 - level))
+			inner.append(core + axis * reach + Vector3.UP * (.13 * sin(j * 2.37 + level)))
+		for j in count:
+			var left := inner[j]
+			var right := inner[(j + 1) % count]
+			var axis := (left.lerp(right, .57) - core).normalized()
+			var width := .92 + .17 * cos(j * 7.25 + level)
+			var tip := (
+				core + axis * radius * width + Vector3.UP * (.03 + .49 * sin(j * 4.07 + level))
+			)
+			var crest := tip.lerp(peak, .39) + Vector3.UP * .24
+			var tint := leaves.lightened(.031 * level).darkened(.058 * (j % 4))
+			pine.tri(underside, right, left, shade)
+			pine.tri(left, right, tip, shade)
+			pine.tri(peak, left, crest, tint)
+			pine.tri(peak, crest, right, tint.darkened(.13))
+			pine.tri(crest, left, tip, tint.lightened(.039))
+			pine.tri(crest, tip, right, tint.darkened(.085))
+	# Flared roots break up the vertical trunks. Only the detailed LOD
+	# contains these faces. Keep the collision radius unchanged.
 	for i in 5:
-		var radius := 2.62 - i * .449
-		var center := Vector3.UP * (2.59 + 1.34 * i)
-		var top := center + Vector3.UP * (3.6 - i * .275)
-		var underside := center + Vector3.UP * .38
-		var shade := leaves.darkened(.16 - i * .024)
-		var edge := PackedVector3Array()
-		for side in 12:
-			var angle := i * .649 + side * TAU / 12
-			var wide := .87 + .146 * sin(side * 8.49 + i)
-			var drop := .1 * sin(side * 8.49 + i)
-			if side % 2:
-				wide *= .61
-				drop += .32
-			var offset := Vector3(cos(angle), 0, sin(angle)) * radius * wide
-			edge.append(center + offset + Vector3.UP * drop)
-		for side in 12:
-			var tint := leaves.lightened(i * .026).darkened(.044 * (side % 4))
-			pine.tri(top, edge[side], edge[(side + 1) % 12], tint)
-			pine.tri(underside, edge[(side + 1) % 12], edge[side], shade)
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, i * 2.42)
+		var end := axis * (.56 + .19 * sin(i * 2.84 + 1.3)) - Vector3.UP * .12
+		var rib := axis.cross(Vector3.UP) * .18
+		var top := axis * .14 + Vector3.UP * (.78 + sin(i) * .29)
+		pine.tri(top, end, rib - Vector3.UP * .14, Color("423027"))
+		pine.tri(top, -rib - Vector3.UP * .14, end, Color("5d4934"))
+	pine.sorrel(Vector3(-.26, -.064, .24), 2.8, 1.33)
 	# Broken low limbs below the first skirt.
 	for j in 3:
 		var start := Vector3.UP * (1.79 + .37 * j)

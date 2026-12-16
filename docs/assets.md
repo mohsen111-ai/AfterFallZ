@@ -14,6 +14,10 @@ Both original font licenses accompany the font files in Git and the APK. Open Se
 - Anton Regular `a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab`
 - Barlow Condensed SemiBold `7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9`
 
+### District art in 0.6.2
+
+The [shopfronts and home details](../game/world/facades.gd), traffic signals, sidewalk, ridge geometry, daylight color palette, folded pine boughs and [facial artwork](../game/art/hollow.svg) are original AfterFallZ work. The gardens also use existing Kenney Nature Kit shrubs. The clothing shader and head and spine gestures build on the existing CC0 Quaternius Zombie Animated model and four clips [listed below](#030-infected-encounters). The updated [Blender export](../tools/bake_infected.py) adds a second set of texture coordinates for the clothes. The source and redistribution terms remain unchanged.
+
 ### Roads and atmosphere in 0.6.1
 
 The [evacuation props and flock](../game/world/evacuation.gd), two notes, pavement, vegetation changes, surface wear and weather shading are original AfterFallZ work. The station uses the existing Anton font. The [vehicle material](../game/motor/wheels.gdshader) adds glass highlights, worn paint, mud, lens details and body movement to the four credited CC BY 4.0 vehicles below. Their source meshes and credits stay unchanged.

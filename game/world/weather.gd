@@ -45,20 +45,30 @@ func setup(environment: Environment, sun: DirectionalLight3D) -> void:
 
 
 func tick(
-	delta: float, hours: float, eye: Vector3, indoors: bool, brightness: float, power: bool
+	delta: float,
+	hours: float,
+	eye: Vector3,
+	indoors: bool,
+	brightness: float,
+	power: bool,
+	gate: Dictionary = {}
 ) -> void:
 	_update -= delta
 	if _update <= 0:
 		_update = .16
 		refresh(hours, brightness, power)
-		_room_light(eye)
+		_room_light(eye, gate)
 	_rain.position = eye
 	_rain.visible = rain > .05 and not indoors
 
 
 # Only the closest building borrows these lights. The entrance catches
 # warm light from the road, the side opening catches cool skylight.
-func _room_light(eye: Vector3) -> void:
+func _room_light(eye: Vector3, gate: Dictionary = {}) -> void:
+	var shutter := Vector2(1000, 1000)
+	if not gate.is_empty() and not gate.opened and gate.hp > 0:
+		shutter = Vector2(gate.at.x, gate.at.z)
+	Relief.house().set_shader_parameter("shutter", shutter)
 	_bounce.visible = false
 	_skylight.visible = false
 	for lot in Atlas.LOTS:
@@ -73,9 +83,10 @@ func _room_light(eye: Vector3) -> void:
 		var scale := (.15 + daylight * .85) * (1 - smoothstep(49, 100, d))
 		_bounce.position = center + orientation * Vector3(.26, 2.03, 3.64)
 		_skylight.position = center + orientation * Vector3(-4.1, 2.21, 2.13)
-		_bounce.light_energy = scale * 3.1
-		_skylight.light_energy = scale * 2.32
-		_bounce.visible = true
+		_bounce.light_energy = scale * 3.84
+		_skylight.light_energy = scale * 2.84
+		var threshold := center + orientation.z * 5.
+		_bounce.visible = shutter.distance_to(Vector2(threshold.x, threshold.z)) > .1
 		_skylight.visible = true
 		return
 
@@ -108,12 +119,18 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	_sky.set_shader_parameter("cloud_cover", cloud)
 	_sky.set_shader_parameter("warmth", warm)
 	_sky.set_shader_parameter("shift", fposmod(hours, 128) * .5)
-	_env.ambient_light_color = Color("88a9df").lerp(Color("b6ccea"), daylight)
-	_env.ambient_light_energy = lerpf(.51, .67 + cloud * .12, daylight) * brightness
+	_env.ambient_light_color = Color("88a9df").lerp(Color("a9c6e5"), daylight)
+	_env.ambient_light_energy = lerpf(.51, .64 + cloud * .12, daylight) * brightness
 	_env.background_energy_multiplier = brightness
 	_env.fog_light_color = Color("435879").lerp(
-		Color("97adb9").lerp(Color("d6a787"), warm * .82), daylight
+		Color("8da9bc").lerp(Color("ecb28d"), warm * .49), daylight
 	)
+	var hills := Relief.ranges()
+	hills.set_shader_parameter("haze", _env.fog_light_color)
+	hills.set_shader_parameter("sun_direction", sun_dir)
+	hills.set_shader_parameter("daylight", daylight)
+	hills.set_shader_parameter("warmth", warm)
+	hills.set_shader_parameter("mist", maxf(fog, cloud * .26 + rain * .43))
 	_env.fog_depth_begin = lerpf(12, 2, fog)
 	_env.fog_depth_end = lerpf(169, 66, fog) - rain * 34
 	_env.fog_sky_affect = .08 + .46 * fog
@@ -122,11 +139,15 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	direction.y = maxf(.21, direction.y)
 	_sun.look_at(-direction, Vector3.UP)
 	_sun.light_energy = (
-		lerpf(.28, 2.05, daylight)
+		lerpf(.28, 2.32, daylight)
 		* (1 - cloud * .58)
 		* (1 - .86 * (1 - smoothstep(0, .16, absf(altitude))))
 	)
-	_sun.light_color = Color("81acfb").lerp(Color("fff3d7").lerp(Color("ffab66"), warm), daylight)
+	_sun.light_color = Color("81acfb").lerp(Color("fff3d7").lerp(Color("ffac64"), warm), daylight)
+	Relief.house().set_shader_parameter("sun", sun_dir)
+	Relief.house().set_shader_parameter(
+		"sunlight", daylight * (1. - cloud * .87) * smoothstep(.0, .21, altitude)
+	)
 	_sun.shadow_opacity = (.28 + .55 * daylight) * (1 - cloud * .53)
 	for lamp in _lamps:
 		lamp.visible = power and daylight < .8

@@ -546,7 +546,8 @@ func _process(delta: float) -> void:
 		drive.camera.global_position if road.visible else walker.camera.global_position,
 		inside,
 		prefs.brightness,
-		hud.completed == 3
+		hud.completed == 3,
+		run.base.parts.get(Home.GATE, {})
 	)
 	sound.environment(
 		delta, weather.daylight, weather.rain, 1 - smoothstep(1, 31, Relief.shore(flat)), inside

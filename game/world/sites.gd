@@ -94,6 +94,7 @@ func build(cell: Node3D, key: Vector2i) -> void:
 		_readable("atlas", Vector3(-18.31, 1.985, -40.33), Vector3(2.26, 1.57, .1))
 	if key == Vector2i(-1, -2):
 		_clinic_route()
+		_junction()
 	if key == Vector2i(1, -2):
 		_bunker()
 	if key == Vector2i(1, 1):
@@ -293,3 +294,78 @@ func _camp() -> void:
 	_art.stamp("log_stack", p + Vector3(4, 0, 4), 2.82)
 	_note(p + Vector3(-2, 0, 4.77), "camp")
 	_cache(p + Vector3(-4, 0, -1), "camp/Trail pack")
+
+
+# The junction spans four cells. Stream it as a unit with the ambulance
+# so it never duplicates poles or draws a wire without its support.
+func _junction() -> void:
+	_large = true
+	_small = true
+	for side in [-1, 1]:
+		var foot := Atlas.TOWN + Vector3(6.62 * side, 0, -6.64 * side)
+		_solid(foot, Vector3(.29, 7.41, .29))
+		_art.beam(foot, foot + Vector3.UP * 7.42, .156, IRON, .108, 6)
+		_art.box(foot + Vector3.UP * .38, Vector3(.45, .76, .45), Color("635f53"))
+		_art.box(foot + Vector3.UP * 1.66, Vector3(.43, .94, .38), Color("756f5d"))
+		for j in 4:
+			_details.box(foot + Vector3(0, 1.44 + j * .074, .208), Vector3(.31, .029, .02), IRON)
+		var corner := foot + Vector3.UP * 7.31
+		var mid := Atlas.TOWN + Vector3.UP * 6.21
+		var sag := corner.lerp(mid, .58) - Vector3.UP * .24
+		_art.beam(corner, sag, .029, IRON, .029, 3)
+		_art.beam(sag, mid, .029, IRON, .029, 3)
+		var pivot := mid.lerp(sag, .67)
+		for j in 2:
+			var spin := Basis(Vector3.UP, PI * .5 * j + (.0 if side > 0 else PI))
+			var bracket := pivot + spin.z * .21
+			_art.box(bracket - Vector3.UP * .22, Vector3(.076, .52, .086), IRON, spin)
+			var head := bracket - Vector3.UP * 1.03
+			_art.box(head, Vector3(.61, 1.47, .32), Color("ac732b"), spin)
+			_art.box(head + spin.z * .165, Vector3(.526, 1.36, .04), Color("252e2f"), spin)
+			for k in 3:
+				var center := head + spin.z * .19 + Vector3.UP * ((1 - k) * .43)
+				var lens: Color = [Color("7d2e1e"), Color("674a29"), Color("244b3b")][k]
+				_details.beam(center, center + spin.z * .04, .16, lens, .16, 7)
+				_details.box(
+					center + spin.z * .116 + Vector3.UP * .178, Vector3(.38, .055, .25), IRON, spin
+				)
+	# A weathered detour sign, viewed from the convoy.
+	var plate := Atlas.TOWN + Vector3(-6.62, 3.39, 6.82)
+	_art.box(plate, Vector3(3.66, 1.26, .09), PALE)
+	_art.box(plate + Vector3.BACK * .054, Vector3(3.54, 1.14, .029), Color("335348"))
+	_sign(plate + Vector3.BACK * .079, "←   WILLOW BRIDGE", .41)
+	# Broken sidewalks on both approaches. The player and cars step
+	# straight over the low lips, without extra physics shapes.
+	for s in [-1, 1]:
+		for j in 32:
+			var p := Vector3(s * 5.46, 0, -94.14 + j * 1.89)
+			_paving(p, j, Basis.IDENTITY)
+		for j in 14:
+			_paving(Vector3(s * (6.46 + j * 1.89), 0, -105.57), j, Basis(Vector3.UP, PI / 2))
+
+
+func _paving(p: Vector3, i: int, axes: Basis) -> void:
+	var tone := Color("8c826d").darkened(.14 * absf(sin(p.x + p.z)))
+	var x := axes.x * 1.08
+	var z := axes.z * .929
+	var top := p + Vector3.UP * (.038 + .009 * cos(i * 1.84))
+	# Missing slabs expose the weeds in the verge.
+	if i % 11 != 4:
+		_art.quad(top - x - z, top + x - z, top + x + z, top - x + z, tone)
+		var outer := x if (p.x < 0 and p.z > -100) else -x
+		var end := z if outer == x else -z
+		_details.quad(
+			top + outer + end,
+			top + outer - end,
+			p + outer - end + Vector3.DOWN * .04,
+			p + outer + end + Vector3.DOWN * .04,
+			tone.darkened(.38)
+		)
+		_details.tri(
+			top - z + Vector3.UP * .003,
+			top + axes.z * .28 + Vector3.UP * .003,
+			top - axes.x * .061 + Vector3.UP * .003,
+			tone.darkened(.39)
+		)
+	if i % 7 == 0:
+		_details.sorrel(p + axes.z * .929, 1.63, i * .99)

@@ -60,6 +60,25 @@ func _check_shells(land) -> void:
 				triangles.intersect_segment(glass - through, glass + through).is_empty(),
 				"Side window remains open in style %d" % style
 			)
+	# Check for a raised market, west clinic stairwell and central clock tower.
+	for sample in [Vector3(3, 0, 5.8), Vector3(4, -3.3, 7.6), Vector3(5, 0, 8.6)]:
+		var shell: MeshInstance3D = (
+			land._designs[int(sample.x)].find_children("*", "MeshInstance3D", false, false)[0]
+		)
+		var surface := shell.mesh.generate_triangle_mesh()
+		var sight := Vector3(sample.y, sample.z, 0)
+		_require(
+			not (
+				surface
+				. intersect_segment(sight + Vector3.BACK * 10, sight + Vector3.FORWARD * 10)
+				. is_empty()
+			),
+			"Raised skyline on design %d" % int(sample.x)
+		)
+		_require(
+			surface.intersect_segment(Vector3(0, 1.6, 8), Vector3(0, 1.6, 4)).is_empty(),
+			"The shop entrance stays open"
+		)
 	var pine: TriangleMesh = land._meshes.pine.generate_triangle_mesh()
 	for i in 8:
 		var p := Vector3(.73, 0, .09).rotated(Vector3.UP, i * TAU / 8)

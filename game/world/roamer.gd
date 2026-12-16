@@ -12,7 +12,7 @@ const GASP = preload("res://audio/field/gasp.ogg")
 const SHOVE = preload("res://audio/field/push.ogg")
 const HIT = preload("res://audio/field/thud.ogg")
 const OUTFITS := [
-	[Color("855036"), Color("364349")],
+	[Color("bf582c"), Color("364349")],
 	[Color("51685c"), Color("3c3531")],
 	[Color("a39a81"), Color("304458")],
 	[Color("4a6676"), Color("534836")],
@@ -35,6 +35,9 @@ var _stun := 0.0
 var _model: Node3D = MODEL.instantiate()
 var _mesh: MeshInstance3D = _model.get_node("Zombie/Skeleton3D/Zombie_Cylinder")
 var _bones: Skeleton3D = _model.get_node("Zombie/Skeleton3D")
+var _head := _bones.find_bone("Head")
+var _spine := _bones.find_bone("Spine2")
+var _gesture_time := 0.0
 var _resting: Array[Transform3D] = []
 var _ground := Basis.IDENTITY
 var _animation: AnimationPlayer = _model.get_node("AnimationPlayer")
@@ -71,6 +74,8 @@ func _ready() -> void:
 		_animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	if not _fabric.shader:
 		_fabric.shader = preload("res://world/infected.gdshader")
+		_fabric.set_shader_parameter("features", preload("res://art/hollow.svg"))
+		_fabric.set_shader_parameter("grain", preload("res://world/relief.gd").grain())
 	_mesh.material_override = _fabric
 	for source in [_voice, _impact]:
 		source.position.y = 1.35
@@ -105,6 +110,8 @@ func activate(index: int, start: Vector3, finish: Vector3, fast: bool) -> void:
 	_idle_rate = .82 + .045 * (index % 6)
 	_lean = .12 if index % 2 else -.12
 	var outfit: Array = OUTFITS[index % OUTFITS.size()]
+	_gesture_time = index * 1.39
+	_mesh.set_instance_shader_parameter("outfit", float(index % 3))
 	_mesh.set_instance_shader_parameter("shirt", outfit[0])
 	_mesh.set_instance_shader_parameter("trousers", outfit[1])
 	_mesh.set_instance_shader_parameter("hair", HAIR[index % HAIR.size()])
@@ -370,10 +377,31 @@ func _animate(delta: float, interval: float) -> void:
 	if _animation.current_animation != clip:
 		_animation.play(clip, .14)
 	_animation.speed_scale = rate
+	# Both bones have rotation tracks on all four clips. Sample a fresh
+	# authored pose before layering each gesture, including during blends.
 	_animation.advance(_animation_time)
+	_gesture_time += _animation_time
 	var recoil := 0.0
 	if state == State.STAGGER and _stun > 0:
 		recoil = sin(PI * clampf(_timer / _stun, 0, 1))
+	if interval == 0.0:
+		var scan := .38 if state == State.INVESTIGATE else (.12 if state == State.PATROL else .022)
+		var turn := scan * sin(_gesture_time * 2.15)
+		var nod := .069 * sin(_gesture_time * 3.4) - .32 * recoil
+		var tilt := _lean * (.73 + .59 * cos(_gesture_time * 1.3) + 1.96 * recoil)
+		_bones.set_bone_pose_rotation(
+			_head,
+			_bones.get_bone_pose_rotation(_head) * Quaternion.from_euler(Vector3(nod, turn, tilt))
+		)
+		_bones.set_bone_pose_rotation(
+			_spine,
+			(
+				_bones.get_bone_pose_rotation(_spine)
+				* Quaternion.from_euler(
+					Vector3(.053 + .05 * cos(_gesture_time * 2.8), turn * .29, -tilt * .38)
+				)
+			)
+		)
 	var lean := _lean * recoil
 	if state == State.INVESTIGATE and _search_turn > 0:
 		lean = .037 * sin(_search_turn * 1.85)

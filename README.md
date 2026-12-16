@@ -1,6 +1,6 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.6.1** reworks vehicle handling, adds road and engine sounds, and follows the last evacuation through Mercy Pass. House claims, modular shelters and defenses from 0.6.0 are included. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
+AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.2** gives Alder Creek distinct shopfronts, a mountain skyline, changing indoor sunlight and more detailed infected. This source update includes the driving and homestead systems from 0.6.1.
 
 [See the district before and after, driving and homesteads](docs/gallery.md) · [Asset register](docs/assets.md)
 
@@ -9,6 +9,8 @@ A native, offline first-person Android survival RPG in development. **0.6.1** re
 Start at the roadside stop on Highway 17. Follow the diamond to the three electrical boxes and tap the power icon at each one. Once the tower lights up, head north. Enter the red house on the left, look down at the blue supply cooler just inside the door and tap the magnifying glass. Take supplies and head toward the Alder Creek crossroads. You can also leave immediately and explore in any order.
 
 **Last bus.** Read the sign on the boarded service shop. Head north to the red house and look at the wall map by the kitchen table. Follow the road to the cones and read the driver’s log. All three stops are optional.
+
+From the bus, look for the suspended traffic signals. Turn left beneath the Willow Bridge sign to reach the river. The raised roof marks the market, the tower with the white cross marks the clinic and the clock marks the post office. The towers are exterior landmarks. All three shops use their original ground-floor entrances.
 
 The **1 × 1 km** district has 36 enterable buildings, including six stripped houses, plus eight tent camps. Look for the crash site between the red house and Alder Creek. Read the driver’s log by the bus, follow the river west of town or look northeast for the Relay 6 antenna. Places appear on your map as you discover them. The flooded farmhouse, deserted camp and old relay have more notes and supplies. There are fallen survivors in town and some homes, and dead animals in the woods.
 
@@ -183,8 +185,9 @@ A separate test covers ten cloudy views near the first house, the forest, town a
 | 0.4.0 | 72,436 | 22,690 | 26,199 | 69.3 |
 | 0.5.0 | 72,436 | 22,690 | 26,199 | 69.3 |
 | 0.6.1 | 76,412 | 22,690 | 26,257 | 67.6 |
+| 0.6.2 | 80,064 | 22,588 | 26,089 | 68.8 |
 
-In 0.6.1 the ten views averaged 5.5% more visible primitives than 0.5.0. The pavement, building and vehicle materials share a mipmapped noise texture. The terrain also reads a 64 × 64 shade map per streamed cell. Geometry counts do not capture the cost of these shaders. Check the wet forecourt, steep woods and junction on a phone after sustained play.
+In 0.6.2 the ten views averaged 4.8% more visible primitives and 1.2 more visible calls than 0.6.1. Moving small plants and firewood to the nearby detail mesh kept the average shadow geometry slightly below 0.6.1. The pavement, building and vehicle materials share a mipmapped noise texture. The terrain also reads a 64 × 64 shade map per streamed cell. Geometry counts do not capture the cost of these shaders. Check the wet forecourt, steep woods and junction on a phone after sustained play.
 
 Run `tests/district_probe.gd` in place of `tests/render_probe.gd` above with `AFZ_QUALITY=MEDIUM` or `AFZ_QUALITY=HIGH`. Use separate AFZ_REPORT directories to keep both sets of images. These counts measure rendering work in the original ten views on foot with parked vehicles, before placing a camp. The driving camera, moving wheels, headlights and upgrades need separate device profiling. Android frame rates still need a device test.
 
@@ -205,6 +208,7 @@ Android updates require the same certificate. For repeatable CI preview signing,
 3. Build two adjoining foundations. Try a duplicate wall, cancel a preview and attempt to close a door while standing in the opening. Confirm that rejected actions leave supplies intact.
 4. Check the view through a window, footsteps, headroom and rain shelter. Reinforce a door. Check damage and repair after an encounter.
 5. Drive away, return and compare diagnostics near the base with the empty clearing. Verify that the model, collision and stored supplies return together.
+6. Compare the [crossroads and indoor lighting](docs/gallery.md) with the phone at dusk. Look for disappearing walls or overlapping signs. Check the front floor with the house shutter raised and lowered. Watch a patrol turn toward a noise and check that its clothes stay aligned while it moves.
 
 ### Earlier device checks
 

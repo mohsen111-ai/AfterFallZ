@@ -1,7 +1,14 @@
 shader_type spatial;
 
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform bool building = false;
+uniform vec3 sun;
+uniform float sunlight;
+uniform vec2 shutter = vec2(1000.);
+varying flat float entrance;
 varying vec2 plane;
+varying flat vec3 local_sun;
+varying flat float siding;
 varying vec3 tint;
 varying float base;
 varying float floorboard;
@@ -12,7 +19,28 @@ void vertex() {
 	plane = axis.y > .7 ? VERTEX.xz : vec2(axis.x > axis.z ? VERTEX.z : VERTEX.x, VERTEX.y);
 	tint = pow(COLOR.rgb, vec3(2.2));
 	base = 1.0 - smoothstep(.0,.7,VERTEX.y);
-	floorboard = step(.021, VERTEX.y) * step(VERTEX.y,.024) * step(.9, NORMAL.y);
+	floorboard = float(building) * (1.-step(.0006,abs(VERTEX.y-.023))) * step(.9,NORMAL.y);
+	vec2 threshold = (MODEL_MATRIX * vec4(.0,.0,5.,1.)).xz;
+	entrance = step(.1,distance(threshold,shutter));
+	local_sun = sun * mat3(MODEL_MATRIX);
+	// Only shade the exterior wall planes, leaving props and fittings intact.
+	float wall = dot(VERTEX,NORMAL);
+	siding = float(building) * step(.95,max(axis.x,axis.z)) * (1.-step(.008,abs(wall-5.095)));
+}
+
+// Project the two side windows and front entrance along the current sun
+// onto the floor. A soft band stands in for warm reflected window light.
+float window_light(vec2 p) {
+	vec3 ray = local_sun;
+	float side = (5.-p.x*sign(ray.x))/max(abs(ray.x),.01);
+	float across = abs(p.y+side*ray.z-2.2);
+	float sill = abs(side*ray.y-1.91);
+	float pane = (1.-smoothstep(1.02,1.25,across)) * (1.-smoothstep(.56,.8,sill));
+	pane *= .41 + .59*smoothstep(.034,.11,across);
+	float front = (5.-p.y)/max(ray.z,.01);
+	float offset = abs(p.x+front*ray.x);
+	float door = (1.-smoothstep(.88,1.08,offset)) * (1.-smoothstep(2.16,2.42,front*ray.y));
+	return sunlight * max(pane,door*entrance) * smoothstep(-.7,.5,p.y);
 }
 
 void fragment() {
@@ -25,5 +53,18 @@ void fragment() {
 	wall *= 1.0 - .15 * base;
 	float flakes = smoothstep(.719,.789,grime) * (1.0 - floorboard);
 	ALBEDO = mix(wall, vec3(.15,.102,.065), flakes * .66);
+	float board_width = fwidth(plane.y);
+	if (siding > .5) {
+		float board = fract((plane.y-.19)/.26);
+		float gap = 1.-smoothstep(.0,.12,board);
+		float level = 1.-smoothstep(.014,.083,board_width);
+		ALBEDO *= 1. + level * (.12*board - .59*gap);
+		ALBEDO *= .97 - .33*smoothstep(2.77,3.2,plane.y);
+	}
+	if (floorboard > .995) {
+		float rim = smoothstep(3.4,5.,max(abs(plane.x),abs(plane.y)));
+		ALBEDO *= 1.-.48*rim;
+		EMISSION = ALBEDO * vec3(1.,.63,.32) * 1.9 * window_light(plane);
+	}
 	ROUGHNESS = .94;
 }

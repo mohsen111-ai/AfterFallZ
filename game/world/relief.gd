@@ -11,13 +11,25 @@ static var _water := ShaderMaterial.new()
 static var _soil := ShaderMaterial.new()
 static var _rings: Array[Vector3] = []
 static var _noise: ImageTexture
+static var _house: ShaderMaterial
 static var _patina := ShaderMaterial.new()
+static var _ranges := ShaderMaterial.new()
 static var _road := ShaderMaterial.new()
 
 
 static func weathered() -> ShaderMaterial:
 	_materials()
 	return _patina
+
+
+static func house() -> ShaderMaterial:
+	_materials()
+	return _house
+
+
+static func ranges() -> ShaderMaterial:
+	_materials()
+	return _ranges
 
 
 static func road() -> ShaderMaterial:
@@ -42,6 +54,9 @@ static func _materials() -> void:
 	_noise = ImageTexture.create_from_image(image)
 	_patina.shader = preload("res://world/patina.gdshader")
 	_patina.set_shader_parameter("grain", _noise)
+	_house = _patina.duplicate()
+	_house.set_shader_parameter("building", true)
+	_ranges.shader = preload("res://world/ranges.gdshader")
 	_road.shader = preload("res://world/pavement.gdshader")
 	_road.set_shader_parameter("grain", _noise)
 	_soil.shader = preload("res://world/soil.gdshader")

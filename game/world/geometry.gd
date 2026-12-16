@@ -87,6 +87,20 @@ func bake_indirect() -> void:
 		_colors[i] *= Color(gain, gain * .98, gain * .96)
 
 
+# Short ground cover in the nearby batch. Six folded leaves have a
+# much smaller vertex cost than a full shrub at every sidewalk joint.
+func sorrel(foot: Vector3, size: float, yaw: float) -> void:
+	for j in 6:
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, yaw + j * 2.4)
+		var reach := size * (.17 + .055 * sin(yaw + 4.4 * j))
+		var tip := foot + axis * reach + Vector3.UP * (size * .37 - reach * .93)
+		var middle := foot.lerp(tip, .54) + Vector3.UP * (size * .064)
+		var rib := axis.cross(Vector3.UP) * size * .039
+		var leaf := Color("748040").darkened(.052 * j)
+		tri(foot, middle - rib, tip, leaf)
+		tri(foot, tip, middle + rib, leaf.lightened(.048))
+
+
 func mesh(lit := true, double_sided := false) -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)

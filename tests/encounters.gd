@@ -321,10 +321,56 @@ func _migration_test() -> void:
 	)
 
 
+func _animation_test() -> void:
+	var actor := Roamer.new()
+	game.add_child(actor)
+	var arrays := actor._mesh.mesh.surface_get_arrays(0)
+	_check(
+		(
+			arrays[Mesh.ARRAY_TEX_UV2] != null
+			and arrays[Mesh.ARRAY_TEX_UV2].size() == arrays[Mesh.ARRAY_VERTEX].size()
+		),
+		"Clothing coordinates are imported with the rig"
+	)
+	var tracks := true
+	for name in [&"ZombieIdle", &"ZombieWalk", &"ZombieRun", &"ZombieAttack"]:
+		var clip := actor._animation.get_animation(name)
+		for joint in ["Head", "Spine2"]:
+			var found := false
+			for i in clip.get_track_count():
+				if (
+					clip.track_get_type(i) == Animation.TYPE_ROTATION_3D
+					and str(clip.track_get_path(i)).ends_with(":" + joint)
+				):
+					found = true
+			tracks = tracks and found
+	_check(tracks, "All clips resample the spine and head before procedural gestures")
+	actor.activate(2, Vector3.ZERO, Vector3.BACK, false)
+	actor._animate(.016, 0)
+	var start := actor._bones.get_bone_pose_rotation(actor._head)
+	actor.state = Roamer.State.INVESTIGATE
+	for i in 60:
+		actor._animate(1. / 60., 0)
+	var turned := actor._bones.get_bone_pose_rotation(actor._head)
+	_check(
+		start.angle_to(turned) > .08 and turned.is_normalized(),
+		"The search gesture changes head direction"
+	)
+	actor.retire()
+	actor.activate(2, Vector3.ZERO, Vector3.BACK, false)
+	actor._animate(.016, 0)
+	_check(
+		actor._bones.get_bone_pose_rotation(actor._head).angle_to(start) < .002,
+		"Reusing an infected resets the gesture without pose drift"
+	)
+	actor.free()
+
+
 func _run() -> void:
 	game = MAIN.instantiate()
 	root.add_child(game)
 	game._command("start")
+	_animation_test()
 	await _strike_test()
 	await _noise_test()
 	await _cover_test()

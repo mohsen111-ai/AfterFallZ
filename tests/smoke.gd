@@ -459,6 +459,13 @@ func _check_valley() -> void:
 		weather.daylight < .1 and weather.rain > .95 and weather._lamps[0].visible,
 		"Rain and tower-powered lamps at night"
 	)
+	_expect(
+		(
+			weather.Relief.house().get_shader_parameter("sunlight") == 0.0
+			and weather.Relief.ranges().get_shader_parameter("mist") > .6
+		),
+		"Rain obscures the ridges and no sun patch remains at night"
+	)
 	weather._room_light(Vector3(-17, 1, -45))
 	var evening: float = weather._bounce.light_energy
 	weather.refresh(17, 1.0, true)
@@ -466,6 +473,29 @@ func _check_valley() -> void:
 	_expect(
 		weather._bounce.visible and weather._bounce.light_energy > evening,
 		"Indoor lighting tracks daylight"
+	)
+	var gate: Dictionary = game.Home.gate(0)
+	gate.opened = false
+	weather._room_light(Vector3(-17, 1, -45), gate)
+	_expect(
+		(
+			not weather._bounce.visible
+			and weather._skylight.visible
+			and weather.Relief.house().get_shader_parameter("shutter").is_equal_approx(
+				Vector2(gate.at.x, gate.at.z)
+			)
+		),
+		"An intact closed shutter blocks entrance light but keeps the side window lit"
+	)
+	gate.hp = 0
+	weather._room_light(Vector3(-17, 1, -45), gate)
+	_expect(
+		(
+			weather._bounce.visible
+			and weather.Relief.house().get_shader_parameter("sunlight") > .9
+			and weather.Relief.house().get_shader_parameter("shutter").x > 500
+		),
+		"A breached shutter admits sun again"
 	)
 	weather._room_light(Vector3(0, 1, 0))
 	_expect(not weather._skylight.visible, "Indoor lights switch off away from homes")
