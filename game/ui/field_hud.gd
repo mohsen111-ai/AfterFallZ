@@ -15,9 +15,12 @@ const RADII := {
 	"flashlight": 39.0,
 	"crouch": 42.0,
 	"strike": 53.0,
-	"lure": 42.0
+	"lure": 42.0,
+	"quick1": 35.0,
+	"quick2": 35.0
 }
 
+const PackArt = preload("res://ui/pack_art.gd")
 const Actions = preload("res://player/actions.gd")
 const Infected = preload("res://world/infected.gd")
 const Walker = preload("res://player/walker.gd")
@@ -27,6 +30,7 @@ var infected: Infected
 var actions: Actions
 var prefs: Dictionary
 var editing := false
+var placing := false
 var run: Survivor
 var completed := 0
 var objective := ""
@@ -41,6 +45,10 @@ var _danger_visible := false
 var _minute := -1
 var _last_vitals := Vector3.ZERO
 var _owners := {}
+var _centers := {}
+var _layout_hash := 0
+var _layout_size := Vector2.ZERO
+var _layout_scale := 0.0
 var _last_view := Transform3D.IDENTITY
 var _last_count := -1
 var _last_reachable := false
@@ -61,7 +69,21 @@ func _radius(key: String) -> float:
 	return RADII[key] * prefs.scale
 
 
+# Fitting new buttons into an older custom layout can visit every earlier
+# control. Reuse those positions for both hit testing and drawing.
 func center(key: String) -> Vector2:
+	var layout_hash: int = prefs.layout.hash()
+	if _layout_size != size or _layout_hash != layout_hash or _layout_scale != prefs.scale:
+		_centers.clear()
+		_layout_size = size
+		_layout_hash = layout_hash
+		_layout_scale = prefs.scale
+	if not _centers.has(key):
+		_centers[key] = _fit_control(key)
+	return _centers[key]
+
+
+func _fit_control(key: String) -> Vector2:
 	var base := {
 		"move": Vector2(172, size.y - 166),
 		"jump": size - Vector2(114, 112),
@@ -71,13 +93,15 @@ func center(key: String) -> Vector2:
 		"flashlight": Vector2(size.x - 216, 130),
 		"crouch": size - Vector2(307, 65),
 		"strike": size - Vector2(98, 266),
-		"lure": Vector2(102, 302)
+		"lure": Vector2(102, 302),
+		"quick1": Vector2(258, 261),
+		"quick2": Vector2(389, 261)
 	}
 	var edge := Vector2.ONE * (_radius(key) + 17)
 	var pos: Vector2 = prefs.layout[key] * size if prefs.layout.has(key) else base[key]
 	# Only fall back for controls introduced after a saved custom layout.
 	if (
-		key in ["pack", "crouch", "flashlight", "strike", "lure"]
+		key in ["pack", "crouch", "flashlight", "strike", "lure", "quick1", "quick2"]
 		and not prefs.layout.has(key)
 		and not prefs.layout.is_empty()
 	):
@@ -134,6 +158,8 @@ func _press(id: int, p: Vector2) -> void:
 			prefs.layout.clear()
 			return
 	for key in RADII:
+		if _unused_slot(key):
+			continue
 		if p.distance_to(center(key)) > _radius(key) * 1.18:
 			continue
 		if key in _owners.values():
@@ -142,7 +168,7 @@ func _press(id: int, p: Vector2) -> void:
 		if editing:
 			return
 		match key:
-			"pause", "pack", "crouch", "flashlight", "strike", "lure":
+			"pause", "pack", "crouch", "flashlight", "strike", "lure", "quick1", "quick2":
 				action.emit(key)
 				get_viewport().set_input_as_handled()
 			"jump":
@@ -224,6 +250,10 @@ func _input(event: InputEvent) -> void:
 				action.emit("crouch")
 			KEY_SPACE:
 				walker.jump_requested = true
+			KEY_1:
+				action.emit("quick1")
+			KEY_2:
+				action.emit("quick2")
 			KEY_Q:
 				action.emit("lure")
 			KEY_E:
@@ -320,6 +350,12 @@ func _touch_enabled() -> bool:
 	)
 
 
+func _unused_slot(key: String) -> bool:
+	if editing or key not in ["quick1", "quick2"]:
+		return false
+	return run.quick[0 if key == "quick1" else 1] == ""
+
+
 func _draw() -> void:
 	if editing:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("06121899"))
@@ -333,7 +369,7 @@ func _draw() -> void:
 		draw_circle(size * .5, 4, INK, true, -1, true)
 		draw_circle(size * .5, 2.5, WHITE, true, -1, true)
 	for key in RADII:
-		if not (editing or _touch_enabled()):
+		if _unused_slot(key) or not (editing or _touch_enabled()):
 			continue
 		_button(key, center(key), _radius(key))
 
@@ -394,6 +430,18 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 	draw_circle(p, radius, Color(INK, alpha * opacity), true, -1, true)
 	draw_circle(p, radius, color, false, 2.35, true)
 	match key:
+		"quick1", "quick2":
+			var slot := 0 if key == "quick1" else 1
+			var item: String = run.quick[slot]
+			if editing:
+				_caption(p, str(slot + 1), color)
+			else:
+				var effect: Vector3 = Survivor.ITEMS[item][2]
+				var tint: Color = PackArt.COLORS[effect.max_axis_index()]
+				draw_set_transform(p, 0, Vector2.ONE * radius / 37.0)
+				PackArt.draw_symbol(self, item, Vector2.ZERO, tint)
+				draw_set_transform(Vector2.ZERO)
+				_caption(p + Vector2(0, radius * .89), "× %d" % run.bag.get(item, 0), AMBER)
 		"strike", "lure":
 			var hit := key == "strike"
 			var progress := (
@@ -480,6 +528,11 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 				var w := FONT.get_string_size("SHOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				_text(p + Vector2(-w * .5, fs * .32), "SHOVE", fs, tint)
 				return
+			if placing and not editing:
+				var fs := roundi(radius * .43)
+				var width := FONT.get_string_size("PLACE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				_text(p + Vector2(-width * .5, fs * .32), "PLACE", fs, AMBER)
+				return
 			if prompt != "":
 				draw_circle(p - Vector2.ONE * radius * .1, radius * .29, color, false, 4, true)
 				draw_line(
@@ -533,9 +586,9 @@ func _objective() -> void:
 	if infected.target or actions.recovery > 0:
 		return
 	if notice != "" or prompt != "":
-		var info := notice if notice != "" else prompt
+		var info := notice if notice != "" and not placing else prompt
 		var width := FONT.get_string_size(info, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
-		var center_at := size * .5 + Vector2(0, 87)
+		var center_at := size * .5 + Vector2(0, 192 if placing else 87)
 		draw_rect(Rect2(center_at - Vector2(width * .5 + 16, 32), Vector2(width + 32, 47)), INK)
 		_text(center_at - Vector2(width * .5, 0), info, 25, AMBER)
 	if not goal.is_finite() or prompt != "":

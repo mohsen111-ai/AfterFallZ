@@ -56,6 +56,7 @@ static func populate(cell: Node3D, key: Vector2i) -> void:
 		box.size = size
 		var hit := CollisionShape3D.new()
 		hit.shape = box
+		hit.set_meta("field", "gcar%d,%d/scrap" % [p.x, p.z])
 		hit.position.y = size.y * .5
 		car.add_child(hit)
 		cell.add_child(car)

@@ -1,4 +1,28 @@
-# AfterFallZ 0.3.2 · Combat and survival
+# AfterFallZ 0.4.0 · Crafting and camp
+
+![Campfire and storage chest at Lake Gray after dusk](gallery/v40-both.webp)
+
+Start at the Mercy Pass service shop. The wood and stone beside the worktable are enough for your first campfire. Gather both piles, then open **Backpack → Craft → Hand**.
+
+| Mercy Pass worktable | Bench recipes |
+|---|---|
+| ![Worktable between supplies outside the boarded service shop](gallery/v40-stop.webp) | ![Parts inventory, recipe costs and tool condition](gallery/v40-work.webp) |
+
+| Equipment condition | Quick slots and dropping items |
+|---|---|
+| ![Jacket, vest, gloves, trail pack and tool kit durability](gallery/v40-gear.webp) | ![Inspecting a field dressing and assigning it to a quick slot](gallery/v40-inspect.webp) |
+
+| Choosing a dry spot by the lake | Cooking and water purification |
+|---|---|
+| ![Green placement preview for a campfire on the shore](gallery/v40-preview.webp) | ![Boiling water, brewing tea and making stew at a lit campfire](gallery/v40-boil.webp) |
+
+A chest holds 48 kg. Store supplies by tapping their rows on the left. Tap the right side to take them back.
+
+![Open storage chest showing separate weight limits and paged contents](gallery/v40-store.webp)
+
+Captured in Godot 4.6.3 on desktop with the Mobile renderer, High settings and touch controls. The [capture script](../tests/camp_gallery.gd) stages inventory, gear and stored items to show the menus. A new game starts with an empty backpack.
+
+## AfterFallZ 0.3.2 · Combat and survival
 
 Look for the orange X beside the clinic entrance. The driver's log at the bus explains what it means. Aim at the road and tap **LURE** to draw a patrol away, or close the distance and tap **HIT**.
 

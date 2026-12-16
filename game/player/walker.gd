@@ -210,7 +210,7 @@ func search_target() -> String:
 	var space := get_world_3d().direct_space_state
 	var eye := global_position + _eye
 	var forward: Vector3 = -camera.global_basis.z
-	var query := PhysicsRayQueryParameters3D.create(eye, eye + forward * 2.85, 1, [get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + forward * 2.85, 5, [get_rid()])
 	for angle in [0.0, .46, .9]:
 		if angle > 0 and camera.rotation.x > .27:
 			break
@@ -220,9 +220,15 @@ func search_target() -> String:
 			continue
 		var body: CollisionObject3D = hit.collider
 		var owner_id := body.shape_find_owner(hit.shape)
+		if body.has_meta("sources"):
+			var sources: Dictionary = body.get_meta("sources")
+			if sources.has(owner_id):
+				return sources[owner_id]
 		var part: Object = body.shape_owner_get_owner(owner_id)
 		if part.has_meta("field"):
 			return part.get_meta("field")
+		if part.has_meta("fabric"):
+			return "gsofa" + str(body.get_parent().get_meta("lot")) + "cloth"
 		if part.has_meta("cache"):
 			return str(body.get_parent().get_meta("lot")) + str(part.get_meta("cache"))
 	return ""

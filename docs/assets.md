@@ -108,6 +108,10 @@ Both original files and license records were compared byte for byte with the pin
 
 Regenerate the arm from the repository root with Blender 4.3.2 using `blender -b --disable-autoexec /path/to/Male_LongSleeve.blend --python-exit-code 1 -P tools/bake_arm.py -- game/art/sleeve.glb`. The game synthesizes the cloth and metal sounds. The waiting room and mail scenes reuse the existing Kenney library.
 
+### 0.4.0 camps and equipment
+
+The [camp models](../game/world/camp_models.gd) reuse the CC0 Kenney meshes already listed under [district models](#district-models-in-020), including the table, radio, mug, logs, rocks and storage box. AfterFallZ adds the chest, dropped pack, fabric rolls, metal pieces, worktable details, fire ring, [animated flames and sparks](../game/world/campfire.gdshader), and [inventory icons](../game/ui/pack_art.gd). The existing infected rig and animation clips are reused with distance-based playback and new movement blending. No third-party files or additional licenses were added in this version.
+
 ## Candidate library
 
 The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.

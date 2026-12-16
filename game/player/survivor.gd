@@ -1,15 +1,7 @@
 ## All lasting state of one expedition. No references to streamed nodes.
-extends RefCounted
+extends "res://player/kit.gd"
 
 const Atlas = preload("res://world/atlas.gd")
-const ITEMS := {
-	"water": ["Bottled water", "Drink", Vector3(0, 0, 38)],
-	"beans": ["Tinned beans", "Eat", Vector3(0, 36, 4)],
-	"bar": ["Oat bar", "Eat", Vector3(0, 18, 0)],
-	"juice": ["Apple juice", "Drink", Vector3(0, 7, 24)],
-	"bandage": ["Bandage", "Apply", Vector3(32, 0, 0)],
-	"gloves": ["Work gloves", "Wear", Vector3.ZERO]
-}
 const LABELS := ["Health", "Food", "Water"]
 const POOLS := {
 	"Refrigerator": ["water", "juice", "beans"],
@@ -21,8 +13,14 @@ const POOLS := {
 }
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
-const VERSION := 4
-const GLOVE_LIFE := 18
+const VERSION := 5
+const FIELD_POOLS := {
+	"Nightstand": ["cloth", "cloth", "bar"],
+	"Writing desk": ["scrap", "bar"],
+	"Kitchen drawers": ["beans", "herb", "juice"],
+	"Supply crate": ["cloth", "scrap", "wood"],
+	"Camp trunk": ["cloth", "herb", "tools", "water"]
+}
 const RESILIENCE := 6
 const HOURS_PER_SECOND := 1.0 / 120.0
 const CLEARED := ["-18,-151", "-320,156", "319,-79", "-248,-367", "318,417", "-412,86"]
@@ -42,12 +40,13 @@ var discovered: Dictionary = {}
 var flashlight := false
 var crouched := false
 
-var gloves := GLOVE_LIFE
+var camps := {}
+var harvested := {}
+var serial := 0
 # Keyed by the route origin, independent of the reusable body or spawn order.
 var wounds := {}
 
 var vitals := Vector3(100, 68, 60)
-var bag: Dictionary = {}
 var opened: Dictionary = {}
 var world_seed := randi()
 var panels := 0
@@ -57,10 +56,15 @@ var marker := Vector2.INF
 var position := Vector3.ZERO
 var angles := Vector2.ZERO
 var _old_lots := {}
+var _legacy_stock := {}
 
 
 func advance(seconds: float, sprinting: bool, moving := true) -> bool:
 	hours += seconds * HOURS_PER_SECOND
+	if healing > 0 and vitals.x > 0:
+		var amount := minf(healing, seconds * 2.5)
+		vitals.x = minf(100, vitals.x + amount)
+		healing = maxf(0, healing - amount)
 	var cost := seconds * (1.55 if sprinting else (1.0 if moving else .12))
 	vitals.y = maxf(0, vitals.y - cost * .011)
 	vitals.z = maxf(0, vitals.z - cost * .016)
@@ -128,41 +132,121 @@ func _roll(key: String) -> Dictionary:
 	if slot == "Medical case" or (slot == "Nightstand" and rng.randf() < .24):
 		return {"bandage": 1}
 	var pool: Array = POOLS.get(slot, ["water", "bar"])
+	if not _legacy_stock.has(address):
+		pool = FIELD_POOLS.get(slot, pool)
 	var item: String = pool[rng.randi_range(0, pool.size() - 1)]
 	return {item: 1}
 
 
-func collect(key: String, item: String) -> void:
-	if not opened.has(key) or not opened[key].has(item):
-		return
-	bag[item] = bag.get(item, 0) + opened[key][item]
-	opened[key].erase(item)
-	scavenged = true
+func collect(key: String, item: String) -> int:
+	if not opened.has(key):
+		return 0
+	var count := transfer(opened[key], bag, item, opened[key].get(item, 0), capacity())
+	if count > 0:
+		scavenged = true
+		if camps.has(key) and camps[key][0] == "drop" and opened[key].is_empty():
+			camps.erase(key)
+			opened.erase(key)
+	return count
+
+
+func store(key: String, item: String, count: int) -> int:
+	if not camps.has(key) or camps[key][0] != "chest":
+		return 0
+	return transfer(bag, opened[key], item, count, CHEST_LOAD)
 
 
 func use(item: String) -> bool:
 	if not bag.has(item):
 		return false
-	if item == "gloves":
-		if gloves == GLOVE_LIFE:
+	if CONDITION.has(item):
+		return equip(item)
+	var effect: Vector3 = ITEMS[item][2]
+	var after := (vitals + effect).min(Vector3.ONE * 100)
+	if after.is_equal_approx(vitals) or (item == "wrap" and healing > 0):
+		return false
+	if item == "wrap":
+		healing = 25
+	vitals = after
+	remove(bag, item, 1)
+	return true
+
+
+func gather(key: String, item: String, count: int) -> String:
+	if harvested.get(key, 0.0) > hours:
+		return "Already gathered here"
+	if not receive(item, count):
+		return "Backpack full"
+	if item != "raw":
+		harvested[key] = hours + 24.0
+	return "+%d   %s" % [count, ITEMS[item][0]]
+
+
+func place(item: String, foot: Vector3, yaw: float, drop_count: int) -> String:
+	if not bag.has(item) or drop_count < 0 or drop_count > bag[item]:
+		return ""
+	var dropping := drop_count > 0
+	if not dropping and ITEMS[item][4] != CAMP:
+		return ""
+	var kind := "drop" if dropping else item
+	serial += 1
+	var key: String = "built%d/" % serial + ("Dropped pack" if dropping else ITEMS[item][0])
+	var until := hours + 4.0 if kind == "fire" else 0.0
+	camps[key] = [kind, foot, yaw, until]
+	if dropping:
+		opened[key] = {item: drop_count}
+	elif kind == "chest":
+		opened[key] = {}
+	remove(bag, item, maxi(1, drop_count))
+	return key
+
+
+func station(key: String) -> String:
+	if key == "stop/Worktable":
+		return "Bench"
+	if camps.has(key):
+		if camps[key][0] == "bench":
+			return "Bench"
+		if camps[key][0] == "fire":
+			return "Fire" if camps[key][3] > hours else "Cold"
+	return "Hand"
+
+
+func feed_fire(key: String) -> bool:
+	if station(key) not in ["Fire", "Cold"] or not bag.has("wood"):
+		return false
+	remove(bag, "wood", 1)
+	camps[key][3] = maxf(hours, camps[key][3]) + 4
+	return true
+
+
+func pack_up(key: String) -> bool:
+	if not camps.has(key) or camps[key][0] == "drop" or not opened.get(key, {}).is_empty():
+		return false
+	if camps[key][0] == "fire":
+		if not receive("stone", 2):
 			return false
-		gloves = GLOVE_LIFE
-	else:
-		var effect: Vector3 = ITEMS[item][2]
-		var after := (vitals + effect).min(Vector3.ONE * 100)
-		if after.is_equal_approx(vitals):
-			return false
-		vitals = after
-	bag[item] -= 1
-	if bag[item] == 0:
-		bag.erase(item)
+	elif not receive(camps[key][0], 1):
+		return false
+	opened.erase(key)
+	camps.erase(key)
 	return true
 
 
 # Write and validate a temporary copy before replacing the last good snapshot.
 func save() -> bool:
+	for key in harvested.keys():
+		if harvested[key] <= hours:
+			harvested.erase(key)
 	var data := {
 		"version": VERSION,
+		"equipped": equipped,
+		"quick": quick,
+		"healing": healing,
+		"camps": camps,
+		"harvested": harvested,
+		"serial": serial,
+		"legacy_stock": _legacy_stock,
 		"wounds": wounds,
 		"gloves": gloves,
 		"old_lots": _old_lots,
@@ -204,6 +288,16 @@ func restore() -> bool:
 	if data.is_empty():
 		return false
 	needs_settle = data.version < VERSION
+	equipped = data.get("equipped", {"coat": 0, "vest": 0, "ruck": 0, "tools": 0})
+	quick = data.get("quick", ["", ""])
+	healing = data.get("healing", 0.0)
+	camps = data.get("camps", {})
+	harvested = data.get("harvested", {})
+	serial = data.get("serial", 0)
+	_legacy_stock = data.get("legacy_stock", {})
+	if data.version < 5:
+		for key in data.opened:
+			_legacy_stock[key.get_slice("/", 0)] = true
 	gloves = data.get("gloves", GLOVE_LIFE)
 	wounds = data.get("wounds", {})
 	_old_lots = data.get("old_lots", {})
@@ -246,7 +340,7 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") not in [1, 2, 3, VERSION]:
+	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, VERSION]:
 		return {}
 	if d.version >= 4:
 		if not d.get("gloves") is int or d.gloves < 0 or d.gloves > GLOVE_LIFE:
@@ -292,4 +386,58 @@ static func _read(path: String) -> Dictionary:
 	for key in d.opened:
 		if not key is String or not _valid_stack(d.opened[key]):
 			return {}
+	if d.version >= 5 and not _valid_camp(d):
+		return {}
 	return d
+
+
+static func _valid_camp(d: Dictionary) -> bool:
+	if not d.get("serial") is int or d.serial < 0 or not d.get("legacy_stock") is Dictionary:
+		return false
+	if not d.get("quick") is Array or d.quick.size() != 2:
+		return false
+	for item in d.quick:
+		if item != "" and (not ITEMS.has(item) or ITEMS[item][4] != FOOD):
+			return false
+	if not d.get("healing") is float or not is_finite(d.healing) or d.healing < 0 or d.healing > 25:
+		return false
+	if not d.get("equipped") is Dictionary or d.equipped.size() != 4:
+		return false
+	for item in ["coat", "vest", "ruck", "tools"]:
+		var left: Variant = d.equipped.get(item)
+		if not left is int or left < 0 or left > CONDITION[item]:
+			return false
+	if not d.get("harvested") is Dictionary or not d.get("camps") is Dictionary:
+		return false
+	for source in d.harvested:
+		if (
+			not source is String
+			or not d.harvested[source] is float
+			or not is_finite(d.harvested[source])
+		):
+			return false
+	for key in d.camps:
+		var record: Variant = d.camps[key]
+		if (
+			not key is String
+			or not key.begins_with("built")
+			or not record is Array
+			or record.size() != 4
+		):
+			return false
+		if record[0] not in ["drop", "chest", "fire", "bench"]:
+			return false
+		if not record[1] is Vector3 or not record[1].is_finite():
+			return false
+		if absf(record[1].x) > 500 or absf(record[1].z) > 500 or absf(record[1].y) > 65:
+			return false
+		if (
+			not record[2] is float
+			or not is_finite(record[2])
+			or not record[3] is float
+			or not is_finite(record[3])
+		):
+			return false
+		if record[0] in ["chest", "drop"] and not d.opened.has(key):
+			return false
+	return true

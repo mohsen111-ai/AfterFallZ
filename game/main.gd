@@ -1,5 +1,6 @@
 extends Node3D
 
+const Camp = preload("res://world/camp.gd")
 const PassScene = preload("res://world/pass.gd")
 const Walker = preload("res://player/walker.gd")
 const Menu = preload("res://ui/menu.gd")
@@ -14,6 +15,7 @@ const Infected = preload("res://world/infected.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
 var run := Survivor.new()
+var camp := Camp.new()
 var pack := Pack.new()
 var district := PassScene.new()
 var walker := Walker.new()
@@ -48,6 +50,8 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
 	add_child(district)
+	add_child(camp)
+	camp.reset(run)
 	add_child(walker)
 	add_child(infected)
 	walker.camera.add_child(actions)
@@ -67,7 +71,8 @@ func _ready() -> void:
 	add_child(menu)
 	add_child(pack)
 	pack.closed.connect(_back)
-	pack.changed.connect(_save_run)
+	pack.changed.connect(_pack_changed)
+	pack.placing.connect(_preview)
 	add_child(sound)
 	walker.step.connect(_footstep)
 	walker.splash.connect(_splash)
@@ -153,6 +158,9 @@ func _render_scale() -> void:
 func _show(next: String) -> void:
 	if next == "pause" and state == "play":
 		_save_run()
+	if next != "play":
+		camp.cancel()
+		hud.placing = false
 	if next != "pack":
 		pack.hide()
 	state = next
@@ -208,6 +216,7 @@ func _begin(resume: bool) -> void:
 	Relief.tick_water(0, true)
 	infected.reset()
 	run = candidate
+	camp.reset(run)
 	actions.reset()
 	infected.run = run
 	_settle_legacy = run.needs_settle
@@ -225,6 +234,7 @@ func _begin(resume: bool) -> void:
 		walker.rotation.y = run.angles.x
 		walker.camera.rotation = Vector3(run.angles.y, run.angles.x, 0)
 	district.landscape.follow(walker.position, true)
+	camp.sync(walker.position)
 	hud.completed = run.panels
 	district.update_lights(run.panels)
 	district.weather.refresh(run.hours, prefs.brightness, run.panels == 3)
@@ -262,34 +272,17 @@ func _command(action: String) -> void:
 		"lure":
 			if state == "play" and not walker.swimming:
 				actions.distract()
+		"quick1", "quick2":
+			if state == "play":
+				var item: String = run.quick[0 if action == "quick1" else 1]
+				if run.use(item):
+					_notify(Survivor.ITEMS[item][0] + " used")
+					_save_run()
+				else:
+					_notify("No supplies or already full")
 		"use":
 			if state == "play":
-				if infected.target:
-					if actions.recovery <= 0:
-						infected.shove(walker.position)
-					hud.queue_redraw()
-				elif _focused.begins_with("rest/"):
-					if infected.unsafe_to_rest:
-						_notify("Lose the infected before resting")
-					elif Relief.flooded(walker.position):
-						_notify("The bed is soaked")
-					elif run.sleep():
-						walker.torch.visible = false
-						district.weather.refresh(run.hours, prefs.brightness, hud.completed == 3)
-						_notify("You wake at 06:30")
-						_save_run()
-					else:
-						_notify("Rest after 18:00")
-				elif _focused.ends_with("/Read note"):
-					run.discovered[_focused] = true
-					_open_pack(_focused)
-				elif _focused != "":
-					if not run.opened.has(_focused):
-						infected.noise(walker.position, 4 if walker.crouched else 10)
-					run.search(_focused)
-					_open_pack(_focused)
-				else:
-					_use_panel()
+				_use_focus()
 		"pack":
 			if state == "play":
 				_open_pack("")
@@ -304,6 +297,65 @@ func _command(action: String) -> void:
 			_show("title")
 		"pause", "layout", "credits", "confirm":
 			_show(action)
+
+
+func _use_focus() -> void:
+	if infected.target:
+		if actions.recovery <= 0:
+			infected.shove(walker.position)
+		hud.queue_redraw()
+	elif camp.item != "":
+		if camp.confirm(walker) != "":
+			hud.placing = false
+			_focused = ""
+			_notify("Placed")
+			_save_run()
+	elif _focused.begins_with("g"):
+		var item := _focused.get_slice("/", 1)
+		if item in Camp.YIELDS:
+			var before: int = run.bag.get(item, 0)
+			_notify(run.gather(_focused, item, Camp.YIELDS[item]))
+			if run.bag.get(item, 0) > before:
+				infected.noise(walker.position, 6 if walker.crouched else 11)
+				_save_run()
+	elif run.station(_focused) != "Hand" or run.camps.has(_focused):
+		_open_pack(_focused)
+	elif _focused.begins_with("rest/"):
+		if infected.unsafe_to_rest:
+			_notify("Lose the infected before resting")
+		elif Relief.flooded(walker.position):
+			_notify("The bed is soaked")
+		elif run.sleep():
+			walker.torch.visible = false
+			district.weather.refresh(run.hours, prefs.brightness, hud.completed == 3)
+			_notify("You wake at 06:30")
+			_save_run()
+		else:
+			_notify("Rest after 18:00")
+	elif _focused.ends_with("/Read note"):
+		run.discovered[_focused] = true
+		_open_pack(_focused)
+	elif _focused != "":
+		if not run.opened.has(_focused):
+			infected.noise(walker.position, 4 if walker.crouched else 10)
+		run.search(_focused)
+		_open_pack(_focused)
+	else:
+		_use_panel()
+
+
+func _pack_changed() -> void:
+	camp.sync(walker.position, true)
+	_save_run()
+
+
+func _preview(item: String, amount: int) -> void:
+	_back()
+	camp.begin(item, amount)
+	camp.aim(walker)
+	hud.placing = true
+	hud.notice = ""
+	_update_goal()
 
 
 func _open_pack(key: String) -> void:
@@ -322,6 +374,8 @@ func _process(delta: float) -> void:
 	if state != "play":
 		return
 	district.landscape.follow(walker.position)
+	camp.sync(walker.position)
+	camp.flicker(walker.position, delta)
 	Relief.tick_water(delta)
 	_autosave += delta
 	if _autosave >= 30:
@@ -353,6 +407,9 @@ func _process(delta: float) -> void:
 		infected.reset()
 		actions.reset()
 		district.landscape.follow(walker.position, true)
+		camp.cancel()
+		hud.placing = false
+		run.healing = 0
 		run.vitals = Vector3(50, 36, 34)
 		_notify("You collapsed and woke at Mercy Pass")
 		_save_run()
@@ -388,6 +445,21 @@ func _update_goal() -> void:
 		prompt = ("EMPTY" if empty else "SEARCH") + "    /    " + _focused.get_slice("/", 1)
 		if _focused.begins_with("rest/") or _focused.ends_with("/Read note"):
 			prompt = _focused.get_slice("/", 1)
+		if _focused.begins_with("g"):
+			var item := _focused.get_slice("/", 1)
+			if item in Camp.YIELDS:
+				var caption := "COLLECT" if item == "raw" else "GATHER"
+				if run.harvested.get(_focused, 0.0) > run.hours:
+					caption = "DEPLETED"
+				prompt = caption + "    /    " + Survivor.ITEMS[item][0]
+		elif run.station(_focused) != "Hand":
+			prompt = (
+				"CRAFT    /    " + ("Worktable" if run.station(_focused) == "Bench" else "Campfire")
+			)
+		elif run.camps.has(_focused):
+			prompt = "OPEN    /    " + _focused.get_slice("/", 1)
+	if camp.item != "":
+		prompt = ("Tap PLACE" if not camp.reason else camp.reason) + "    /    Back to cancel"
 	if walker.position.distance_to(PassScene.Atlas.TOWN) < 24:
 		run.arrived = true
 	hud.reachable = hud.completed < 3 and _near_panel()
@@ -398,7 +470,7 @@ func _update_goal() -> void:
 			_notify("Waypoint reached")
 		heading = "DISTRICT  01    /    WAYPOINT"
 		objective = "Follow your map pin"
-		if hud.reachable:
+		if hud.reachable and prompt == "":
 			prompt = "Restore tower power"
 	elif hud.completed < 3:
 		goal = PassScene.PANELS[hud.completed]
@@ -428,10 +500,17 @@ func _physics_process(delta: float) -> void:
 			walker.settle_legacy_position()
 			_settle_legacy = false
 		if infected.tick(delta, walker, district.weather.daylight):
-			run.vitals.x = maxf(0, run.vitals.x - 12)
+			var capacity := run.capacity()
+			run.vitals.x = maxf(0, run.vitals.x - run.absorb_hit(12))
+			if run.capacity() < capacity:
+				_notify("Trail pack worn out")
 			hud.hurt()
 		actions.tick(delta, walker, infected)
-		_focused = "" if infected.target else walker.search_target()
+		if camp.item != "":
+			camp.aim(walker)
+		_focused = "" if infected.target or camp.item != "" else walker.search_target()
+		if _focused == "" and walker.wading and not infected.target and camp.item == "":
+			_focused = "gshore/raw"
 
 
 func _near_panel() -> bool:
@@ -451,10 +530,17 @@ func _use_panel() -> void:
 func _back() -> void:
 	match state:
 		"play":
+			if camp.item != "":
+				camp.cancel()
+				hud.placing = false
+				_notify("Placement cancelled")
+				return
 			_show("pause")
 		"confirm":
 			_show("title")
 		"pack":
+			camp.sync(walker.position, true)
+			_focused = ""
 			_save_run()
 			_show("play")
 			_update_goal()

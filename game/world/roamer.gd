@@ -47,6 +47,8 @@ var _memory := 0.0
 var _timer := 0.0
 var _sense_delay := 0.0
 var _sound_delay := 0.0
+var _idle_rate := 1.0
+var _lean := 0.0
 var _animation_time := 0.0
 var _push := Vector3.ZERO
 var _detour := Vector3.ZERO
@@ -100,7 +102,8 @@ func activate(index: int, start: Vector3, finish: Vector3, fast: bool) -> void:
 	_sound_delay = 0
 	_animation_time = 0
 	_model.scale = Vector3.ONE * (.216 + .005 * (index % 4))
-	_model.rotation.x = 0
+	_idle_rate = .82 + .045 * (index % 6)
+	_lean = .12 if index % 2 else -.12
 	var outfit: Array = OUTFITS[index % OUTFITS.size()]
 	_mesh.set_instance_shader_parameter("shirt", outfit[0])
 	_mesh.set_instance_shader_parameter("trousers", outfit[1])
@@ -348,17 +351,19 @@ func _travel(walker: Walker, delta: float) -> Vector3:
 	return direction * speed * maxf(0, basis.z.dot(direction))
 
 
-func _animate(delta: float, distant: bool) -> void:
+func _animate(delta: float, interval: float) -> void:
 	_animation_time += delta
-	if distant and _animation_time < .1:
+	if _animation_time < interval:
 		return
 	var clip := &"ZombieIdle"
-	var rate := .92
+	var rate := _idle_rate
 	if state in [State.SWING, State.RECOVER]:
 		clip = &"ZombieAttack"
 		rate = 1.55
-	elif state != State.STAGGER:
-		var speed := Vector2(velocity.x, velocity.z).length()
+	elif state != State.STAGGER and velocity.length_squared() > .01:
+		# Match the walk cycle to progress along the ground, even against an obstacle.
+		var travel := get_real_velocity()
+		var speed := Vector2(travel.x, travel.z).length()
 		if speed > .12:
 			clip = &"ZombieRun" if speed > 2 else &"ZombieWalk"
 			rate = 1.0 if speed > 2 else clampf(speed / .76, .69, 1.97)
@@ -366,9 +371,15 @@ func _animate(delta: float, distant: bool) -> void:
 		_animation.play(clip, .14)
 	_animation.speed_scale = rate
 	_animation.advance(_animation_time)
+	var recoil := 0.0
+	if state == State.STAGGER and _stun > 0:
+		recoil = sin(PI * clampf(_timer / _stun, 0, 1))
+	var lean := _lean * recoil
+	if state == State.INVESTIGATE and _search_turn > 0:
+		lean = .037 * sin(_search_turn * 1.85)
+	_model.rotation.x = move_toward(_model.rotation.x, -.28 * recoil, _animation_time * 2.8)
+	_model.rotation.z = move_toward(_model.rotation.z, lean, _animation_time * 1.6)
 	_animation_time = 0
-	var tilt := -.28 if state == State.STAGGER and _timer > _stun * .55 else 0.0
-	_model.rotation.x = move_toward(_model.rotation.x, tilt, delta * 2.4)
 
 
 func tick(delta: float, walker: Walker, daylight: float) -> bool:
@@ -379,7 +390,7 @@ func tick(delta: float, walker: Walker, daylight: float) -> bool:
 	if range_sq > 36 * 36 and state == State.PATROL:
 		# Outside perception range, idle in place at a reduced animation rate.
 		velocity = Vector3.ZERO
-		_animate(delta, true)
+		_animate(delta, .2)
 		return false
 	_call_timer -= delta
 	_timer -= delta
@@ -403,5 +414,5 @@ func tick(delta: float, walker: Walker, daylight: float) -> bool:
 	var travel := _travel(walker, delta)
 	velocity = Vector3(travel.x, 0 if is_on_floor() else velocity.y - 16 * delta, travel.z)
 	move_and_slide()
-	_animate(delta, offset.length_squared() > 24 * 24)
+	_animate(delta, .1 if range_sq > 24 * 24 else 0.0)
 	return hit

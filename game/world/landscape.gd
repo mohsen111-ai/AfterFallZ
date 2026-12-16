@@ -172,6 +172,15 @@ func _grove(
 	var boulder: String = ["rock_largeD", "rock_tallB", "rock_largeA"][stand]
 	var shrub: String = ["plant_bushLarge", "plant_bushDetailed", "grass_leafsLarge"][stand]
 	var litter: String = ["log_large", "stump_oldTall", "stump_old"][stand]
+	var sources := {}
+	blocks.set_meta("sources", sources)
+	# Nonblocking resource shapes share one query-only body per cell.
+	var pickup := StaticBody3D.new()
+	pickup.collision_layer = 4
+	pickup.collision_mask = 0
+	cell.add_child(pickup)
+	var forage := {}
+	pickup.set_meta("sources", forage)
 	var groups := {}
 	var shades := {}
 	var moisture := Relief.shore(start + Vector2(50, 50)) < 46
@@ -223,8 +232,10 @@ func _grove(
 		groups[model].append(Transform3D(turn.scaled(Vector3.ONE * scale), root))
 		var brightness := rng.randf_range(.76, 1.06)
 		shades[model].append(tint * Color(brightness, brightness, brightness * .98))
+		var source := "g%d,%d,%d/" % [key.x, key.y, i]
 		if tree:
 			var id := blocks.create_shape_owner(blocks)
+			sources[id] = source + "wood"
 			blocks.shape_owner_add_shape(id, _trunk)
 			blocks.shape_owner_set_transform(
 				id, Transform3D(Basis.IDENTITY, root + Vector3.UP * 1.7)
@@ -234,9 +245,23 @@ func _grove(
 			var rock := BoxShape3D.new()
 			rock.size = size * Vector3(.64, .81, .64)
 			var id := blocks.create_shape_owner(blocks)
+			sources[id] = source + "stone"
 			blocks.shape_owner_add_shape(id, rock)
 			blocks.shape_owner_set_transform(
 				id, Transform3D(turn, root + turn.y * rock.size.y * .5)
+			)
+		elif model == boulder or model == litter or model in ["rock_smallFlatC", "flower_yellowA"]:
+			var id := pickup.create_shape_owner(pickup)
+			var kind := (
+				"wood" if model == litter else ("herb" if model == "flower_yellowA" else "stone")
+			)
+			forage[id] = source + kind
+			var bounds: Vector3 = _meshes[model].get_aabb().size * scale
+			var shape := BoxShape3D.new()
+			shape.size = bounds.max(Vector3(.44, .32, .44))
+			pickup.shape_owner_add_shape(id, shape)
+			pickup.shape_owner_set_transform(
+				id, Transform3D(turn, root + turn.y * shape.size.y * .5)
 			)
 	for model in groups:
 		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 91.0

@@ -88,6 +88,8 @@ func _prop(key: String, foot: Vector3, factor: float, angle := 0.0, cache := "")
 			Color("49392f"),
 			Basis(Vector3.UP, angle)
 		)
+	if key == "loungeSofa":
+		shape.set_meta("fabric", true)
 	if key.begins_with("bed"):
 		shape.set_meta("field", "rest/Sleep until morning")
 	if cache != "":

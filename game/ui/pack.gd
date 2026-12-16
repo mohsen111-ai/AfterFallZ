@@ -1,37 +1,23 @@
-## A paused field kit. The right page holds either the map or the container.
-extends Control
+## Left page for carried items, right page for the current task.
+extends "res://ui/pack_art.gd"
 
 signal closed
 signal changed
+signal placing(item: String, amount: int)
 
-const Survivor = preload("res://player/survivor.gd")
-const Atlas = preload("res://world/atlas.gd")
-const Sites = preload("res://world/sites.gd")
-const Relief = preload("res://world/relief.gd")
-const CONDITION := {
-	"water": "Sealed bottle  /  Clean water",
-	"beans": "Dented tin  /  Seal intact",
-	"bar": "Dry  /  Wrapper intact",
-	"juice": "Sealed carton  /  Safe to drink",
-	"bandage": "Sterile  /  Unopened",
-	"gloves": "Reinforced work gloves  /  18 hits"
-}
-const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
-const HEAD = preload("res://fonts/Anton-Regular.ttf")
-const PAPER := Color("f3ead7")
-const MUTED := Color("b6c3bd")
-const GOLD := Color("ffc479")
-const RED := Color("d95431")
-const COLORS := [Color("eb7259"), Color("e8b16d"), Color("83c7cf")]
-const CHART := Rect2(607, 113, 448, 448)
-const SIDE := Rect2(0, 0, 536, 642)
-const CLOSE := Rect2(905, 573, 176, 62)
-const ALL := Rect2(577, 486, 499, 73)
+const FILTER_X := [20, 93, 231, 329, 424, 516]
+const NAV := ["MAP", "CRAFT", "GEAR"]
+const ACTION := Rect2(577, 463, 499, 69)
+const UTILITY := Rect2(576, 502, 498, 51)
 
-var run: Survivor
 var key := ""
 var inspected := ""
 var message := ""
+var tab := 0
+var category := 0
+var page := 0
+var section := 0
+var other_page := 0
 var _touch_id := -1
 var _down := Vector2.ZERO
 
@@ -45,6 +31,14 @@ func _ready() -> void:
 func open(survivor: Survivor, container: String) -> void:
 	run = survivor
 	key = container
+	category = 0
+	page = 0
+	other_page = 0
+	section = 0
+	tab = 0
+	if run.station(key) != "Hand":
+		tab = 1
+		section = 1 if run.station(key) == "Bench" else 2
 	message = ""
 	inspected = ""
 	_touch_id = -1
@@ -84,55 +78,205 @@ func _input(event: InputEvent) -> void:
 			_activate(event.position - _offset())
 
 
-func _activate(p: Vector2) -> void:
-	if CLOSE.has_point(p):
+func _list(take: bool) -> Array:
+	var stock: Dictionary = run.opened.get(key, {}) if take else run.bag
+	var result := []
+	for item in Survivor.ITEMS:
+		if stock.has(item) and (take or category == 0 or Survivor.ITEMS[item][4] == category):
+			result.append(item)
+	return result
+
+
+func _container() -> bool:
+	return key != "" and run.opened.has(key)
+
+
+func _chest() -> bool:
+	return _container() and run.camps.has(key) and run.camps[key][0] == "chest"
+
+
+func _finish(text: String) -> void:
+	message = text
+	if key.begins_with("built") and not run.camps.has(key):
 		closed.emit()
 		return
-	if inspected != "" and p.x > 552:
-		inspected = ""
-		queue_redraw()
-		return
-	var note := key.ends_with("/Read note")
-	if key.is_empty() and CHART.has_point(p):
-		var pin: Vector2 = ((p - CHART.get_center()) / CHART.size) * 1000
-		run.marker = Vector2.INF if pin.distance_to(run.marker) < 35 else pin
-	elif not note and not key.is_empty() and ALL.has_point(p):
-		if run.opened[key].is_empty():
-			return
-		for item in run.opened[key].keys():
-			run.collect(key, item)
-		message = "All supplies packed"
-	else:
-		var slots := _slots(run.bag, false)
-		if not note and not key.is_empty():
-			slots.append_array(_slots(run.opened[key], true))
-		var hit := false
-		for slot in slots:
-			if not slot.rect.has_point(p):
-				continue
-			hit = true
-			var item: String = slot.item
-			if p.x - slot.rect.position.x < 73:
-				inspected = item
-				queue_redraw()
-				return
-			inspected = ""
-			if slot.take:
-				run.collect(key, item)
-				message = Survivor.ITEMS[item][0] + " packed"
-			elif run.use(item):
-				message = Survivor.ITEMS[item][0] + " used"
-			else:
-				message = "Gloves already new" if item == "gloves" else "Already full"
-			break
-		if not hit:
-			return
 	changed.emit()
 	queue_redraw()
 
 
-func _text(p: Vector2, s: String, px := 25, color := PAPER, bold := false) -> void:
-	draw_string(HEAD if bold else FONT, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+func _activate(p: Vector2) -> void:
+	message = ""
+	queue_redraw()
+	if CLOSE.has_point(p):
+		closed.emit()
+		return
+	if p.x < 536:
+		_left_tap(p)
+		return
+	if inspected != "":
+		_inspect_tap(p)
+		return
+	if _container():
+		_container_tap(p)
+		return
+	if key.ends_with("/Read note"):
+		return
+	for i in NAV.size():
+		if _nav_rect(i).has_point(p):
+			tab = i
+			return
+	if tab == 0 and CHART.has_point(p):
+		var pin := ((p - CHART.get_center()) / CHART.size) * 1000
+		run.marker = Vector2.INF if pin.distance_to(run.marker) < 35 else pin
+		_finish("Waypoint cleared" if run.marker == Vector2.INF else "Waypoint set")
+	elif tab == 1:
+		_craft_tap(p)
+	elif tab == 2:
+		for i in 2:
+			if _pair(i, 498).has_point(p) and run.quick[i] != "":
+				run.quick[i] = ""
+				_finish("Quick slot cleared")
+				break
+
+
+func _left_tap(p: Vector2) -> void:
+	for i in Survivor.FILTERS.size():
+		if _filter_rect(i).has_point(p):
+			category = i
+			page = 0
+			inspected = ""
+			return
+	var options := _list(false)
+	if _pager_tap(p, options.size(), false):
+		return
+	for i in 5:
+		var index := page * 5 + i
+		if index >= options.size() or not _row_rect(i, false).has_point(p):
+			continue
+		var item: String = options[index]
+		var meta: Array = Survivor.ITEMS[item]
+		inspected = ""
+		if p.x < 94:
+			inspected = item
+		elif _chest():
+			var n := run.store(key, item, run.bag[item])
+			_finish("Stored × %d" % n if n else "Chest full")
+		elif meta[4] == Survivor.CAMP:
+			placing.emit(item, 0)
+		elif meta[4] == Survivor.MATERIAL:
+			inspected = item
+		elif run.use(item):
+			_finish(meta[0] + (" equipped" if meta[4] == Survivor.GEAR else " used"))
+		else:
+			message = "Already equipped" if meta[4] == Survivor.GEAR else "Already full or healing"
+		return
+
+
+func _inspect_tap(p: Vector2) -> void:
+	for i in 2:
+		if (
+			_pair(i, 294).has_point(p)
+			and run.bag.has(inspected)
+			and Survivor.ITEMS[inspected][4] == Survivor.FOOD
+		):
+			run.bind_slot(i, inspected)
+			_finish("Quick slots updated")
+			return
+		if _pair(i, 378).has_point(p) and run.bag.has(inspected):
+			var count: int = 1 if i == 0 else run.bag[inspected]
+			if _chest():
+				var n := run.store(key, inspected, count)
+				inspected = ""
+				_finish("Stored × %d" % n if n else "Chest full")
+			else:
+				placing.emit(inspected, count)
+			return
+	inspected = ""
+
+
+func _container_tap(p: Vector2) -> void:
+	var options := _list(true)
+	if _pager_tap(p, options.size(), true):
+		return
+	if ALL.has_point(p):
+		if options.is_empty():
+			if _chest() and run.pack_up(key):
+				_finish("Chest packed")
+			elif _chest():
+				message = "Make room in your backpack"
+			return
+		var n := 0
+		for item in options:
+			n += run.collect(key, item)
+		_finish("Took %d items" % n if n else "Backpack full")
+		return
+	for i in 4:
+		var index := other_page * 4 + i
+		if index >= options.size() or not _row_rect(i, true).has_point(p):
+			continue
+		var item: String = options[index]
+		if p.x < 649:
+			inspected = item
+		else:
+			var amount := run.collect(key, item)
+			_finish(
+				"Took %s × %d" % [Survivor.ITEMS[item][0], amount] if amount else "Backpack full"
+			)
+		return
+
+
+func _recipes() -> Array:
+	var result := []
+	for item in Survivor.RECIPES:
+		if Survivor.RECIPES[item][0] == Survivor.STATIONS[section]:
+			result.append(item)
+	return result
+
+
+func _craft_tap(p: Vector2) -> void:
+	for i in 3:
+		if _station_rect(i).has_point(p):
+			section = i
+			return
+	var recipes := _recipes()
+	for i in recipes.size():
+		if _recipe_rect(i).has_point(p):
+			var item: String = recipes[i]
+			var station := run.station(key)
+			if run.craft(item, station):
+				category = 0
+				page = _list(false).find(item) / 5
+				_finish("Made " + Survivor.ITEMS[item][0])
+			else:
+				message = run.craft_error(item, station)
+			return
+	if not UTILITY.has_point(p) or not run.camps.has(key):
+		return
+	if run.camps[key][0] == "fire" and p.x < 822:
+		if run.feed_fire(key):
+			_finish("Added four hours of fuel")
+		else:
+			message = "Need wood"
+	elif run.pack_up(key):
+		_finish("Packed")
+	else:
+		message = "Backpack full"
+
+
+func _pager_tap(p: Vector2, count: int, take: bool) -> bool:
+	var per := 4 if take else 5
+	var last := ceili(float(count) / per) - 1
+	if last < 1:
+		return false
+	for side in 2:
+		if _page_rect(side, take).has_point(p):
+			var direction := -1 if side == 0 else 1
+			if take:
+				other_page = clampi(other_page + direction, 0, last)
+			else:
+				page = clampi(page + direction, 0, last)
+			return true
+	return false
 
 
 func _draw() -> void:
@@ -143,239 +287,287 @@ func _draw() -> void:
 	draw_rect(SIDE, Color("152225fa"))
 	draw_rect(Rect2(553, 0, 547, 642), Color("101c20fa"))
 	draw_rect(Rect2(0, 0, 105, 6), RED)
-	_text(Vector2(24, 62), "BACKPACK", 41, PAPER, true)
-	var condition := (
-		"BARE HANDS" if run.gloves == 0 else "GLOVES    %d / %d" % [run.gloves, Survivor.GLOVE_LIFE]
-	)
-	_text(Vector2(326, 57), condition, 22, GOLD)
+	_left_page()
+	if inspected != "":
+		_inspect_page()
+	elif key.ends_with("/Read note"):
+		_note_page()
+	elif _container():
+		_storage_page()
+	else:
+		match tab:
+			0:
+				_map()
+			1:
+				_craft_page()
+			2:
+				_gear_page()
+		for i in NAV.size():
+			_box(_nav_rect(i), NAV[i], RED if tab == i else SLATE)
+	_box(CLOSE, "CLOSE", Color("344447"), PAPER, 24)
+
+
+func _left_page() -> void:
+	_text(Vector2(22, 51), "BACKPACK", 36, PAPER, true)
+	var load_g := Survivor.mass(run.bag)
+	var cap := run.capacity()
+	var color := RED if load_g > cap else GOLD
+	_text(Vector2(303, 43), "%.1f  /  %.0f KG" % [load_g * .001, cap * .001], 23, color)
+	draw_rect(Rect2(303, 51, 207, 4), SLATE)
+	draw_rect(Rect2(303, 51, 207 * minf(1, float(load_g) / cap), 4), color)
 	for i in 3:
-		var x := 26 + 165 * i
+		var x := 23 + i * 166
 		_text(
-			Vector2(x, 115),
+			Vector2(x, 81),
 			Survivor.LABELS[i].to_upper() + "   %d" % ceili(run.vitals[i]),
-			23,
+			20,
 			COLORS[i]
 		)
-		draw_rect(Rect2(x, 128, 145, 6), Color("334247"))
-		draw_rect(Rect2(x, 128, run.vitals[i] * 1.45, 6), COLORS[i])
-	if run.bag.is_empty():
-		_text(Vector2(28, 243), "No supplies yet", 30)
-		_text(Vector2(28, 289), "Look at a crate or fridge up close.", 24, MUTED)
-		_text(Vector2(28, 323), "Tap the search icon to open it.", 24, MUTED)
-	else:
-		_rows(run.bag, false)
-	_text(
-		Vector2(26, 609),
-		message if message != "" else "Tap an icon to inspect   /   × shows quantity",
-		23,
-		GOLD
-	)
-	if inspected != "":
-		_text(Vector2(580, 60), "INSPECT", 36, PAPER, true)
-		_symbol(inspected, Vector2(608, 173), GOLD)
-		_text(Vector2(652, 184), Survivor.ITEMS[inspected][0], 32)
-		_text(Vector2(587, 255), CONDITION[inspected], 26)
-		_text(Vector2(587, 305), "In backpack    × %d" % run.bag.get(inspected, 0), 25, GOLD)
-		_text(Vector2(587, 525), "Tap this page to return", 24, MUTED)
-	elif key.ends_with("/Read note"):
-		var lines: String = Sites.NOTES[key.get_slice("/", 0)]
-		draw_rect(Rect2(588, 72, 476, 433), PAPER)
-		draw_multiline_string(
-			FONT,
-			Vector2(613, 131),
-			lines,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			422,
-			25,
-			-1,
-			Color("322e25"),
-			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
+		draw_rect(Rect2(x, 89, 148, 4), SLATE)
+		draw_rect(Rect2(x, 89, run.vitals[i] * 1.48, 4), COLORS[i])
+	for i in Survivor.FILTERS.size():
+		_box(
+			_filter_rect(i),
+			Survivor.FILTERS[i],
+			Color("af4b30") if category == i else SLATE,
+			PAPER,
+			18
 		)
-	elif key.is_empty():
-		_map()
+	var options := _list(false)
+	page = clampi(page, 0, maxi(0, ceili(options.size() / 5.0) - 1))
+	if options.is_empty():
+		_text(Vector2(26, 230), "No items here", 29)
+		_text(Vector2(26, 280), "Gather wood, stone and greens outdoors.", 22, MUTED)
+		_text(Vector2(26, 316), "Check sofas for cloth and vehicles for scrap.", 22, MUTED)
+		_text(Vector2(26, 352), "Worktable by the service shop at Mercy Pass.", 22, GOLD)
 	else:
-		_text(Vector2(579, 60), key.get_slice("/", 1).to_upper(), 37, PAPER, true)
-		_text(Vector2(579, 104), "TAP TO TAKE A STACK", 21, GOLD)
-		if run.opened[key].is_empty():
-			_text(Vector2(579, 227), "Empty", 31, MUTED)
-		else:
-			_rows(run.opened[key], true)
-			draw_rect(ALL, RED)
-			_text(ALL.position + Vector2(170, 47), "TAKE ALL   ›", 30)
-	draw_rect(CLOSE, Color("344447"))
-	_text(CLOSE.position + Vector2(54, 41), "CLOSE", 26)
+		_rows(options, false)
+	_pager(options.size(), false)
+	var hint := "Tap icon for details   /   Tap row to use"
+	if _chest():
+		hint = "Tap a row to store   /   Tap icon to split"
+	_text(Vector2(23, 615), message if message else hint, 22, GOLD if message else MUTED)
 
 
-func _slots(items: Dictionary, take: bool) -> Array:
-	var slots := []
-	var row := 0
-	for item in Survivor.ITEMS:
-		if not items.has(item):
-			continue
-		var stride := 69 if items.size() > 5 else 82
-		var rect := Rect2(
-			577 if take else 22,
-			(136 if take else 164) + row * stride,
-			499 if take else 492,
-			stride - 9
-		)
-		slots.append({"item": item, "take": take, "rect": rect})
-		row += 1
-	return slots
+func _storage_page() -> void:
+	_text(Vector2(578, 52), key.get_slice("/", 1).to_upper(), 34, PAPER, true)
+	var options := _list(true)
+	other_page = clampi(other_page, 0, maxi(0, ceili(options.size() / 4.0) - 1))
+	var title := "TAP A ROW TO TAKE A STACK"
+	if _chest():
+		title = "STORED    %.1f  /  48 KG" % (Survivor.mass(run.opened[key]) * .001)
+	_text(Vector2(579, 95), title, 21, GOLD)
+	if options.is_empty():
+		_text(Vector2(580, 209), "Empty", 30, MUTED)
+		if _chest():
+			_text(Vector2(580, 257), "Tap a backpack item to store it here.", 23)
+			_box(ALL, "PACK UP EMPTY CHEST", SLATE, GOLD)
+	else:
+		_rows(options, true)
+		_pager(options.size(), true)
+		_box(ALL, "TAKE ALL   ›", RED, PAPER, 26)
 
 
-func _rows(items: Dictionary, take: bool) -> void:
-	for slot in _slots(items, take):
-		var item: String = slot.item
-		var rect: Rect2 = slot.rect
+func _rows(options: Array, take: bool) -> void:
+	var stock: Dictionary = run.opened[key] if take else run.bag
+	var per := 4 if take else 5
+	var start := per * (other_page if take else page)
+	for i in mini(per, options.size() - start):
+		var item: String = options[start + i]
 		var meta: Array = Survivor.ITEMS[item]
-		var delta: Vector3 = meta[2]
-		var color: Color = GOLD if item == "gloves" else COLORS[delta.max_axis_index()]
+		var rect := _row_rect(i, take)
+		var color := _tint(item)
 		draw_rect(rect, Color("223235"))
 		draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), color)
-		_symbol(item, rect.position + Vector2(38, rect.size.y * .5), color)
-		_text(rect.position + Vector2(75, rect.size.y * .45), meta[0] + "   × %d" % items[item], 26)
-		var effects := PackedStringArray()
-		if item == "gloves":
-			effects.append("Replace worn pair   /   18 hits")
-		for i in 3:
-			if delta[i] > 0:
-				effects.append("+%d " % delta[i] + Survivor.LABELS[i])
-		_text(rect.position + Vector2(75, rect.size.y * .45 + 24), "     ".join(effects), 20, MUTED)
-		_text(
-			rect.position + Vector2(377, rect.size.y * .5 + 8),
-			"TAKE   ‹" if take else meta[1].to_upper() + "   ›",
-			23,
-			color
+		_symbol(item, rect.position + Vector2(37, 32), color)
+		_text(rect.position + Vector2(73, 28), meta[0] + "   × %d" % stock[item], 24)
+		var sub := "%.2f kg" % (stock[item] * meta[3] * .001)
+		for j in 3:
+			if meta[2][j] > 0:
+				sub += "   +%d %s" % [meta[2][j], Survivor.LABELS[j]]
+		if item in Survivor.CONDITION:
+			sub += "    %d durability" % Survivor.CONDITION[item]
+		_text(rect.position + Vector2(73, 52), sub, 17, MUTED)
+		var verb: String = "TAKE" if take else ("STORE" if _chest() else meta[1].to_upper())
+		_text(rect.position + Vector2(387, 40), verb + "  ›", 20, color)
+
+
+func _tint(item: String) -> Color:
+	var meta: Array = Survivor.ITEMS[item]
+	if meta[4] == Survivor.FOOD:
+		return COLORS[meta[2].max_axis_index()]
+	return MOSS if meta[4] == Survivor.MATERIAL else GOLD
+
+
+func _pager(count: int, take: bool) -> void:
+	var pages := ceili(float(count) / (4 if take else 5))
+	if pages < 2:
+		return
+	var current := other_page if take else page
+	var p := _page_rect(0, take).position
+	_box(_page_rect(0, take), "‹   PREV", SLATE, MUTED if current == 0 else PAPER)
+	_box(_page_rect(1, take), "NEXT   ›", SLATE, MUTED if current + 1 == pages else PAPER)
+	_text(p + Vector2(225, 32), "%d / %d" % [current + 1, pages], 20, GOLD)
+
+
+func _inspect_page() -> void:
+	var meta: Array = Survivor.ITEMS[inspected]
+	_text(Vector2(580, 55), "INSPECT", 35, PAPER, true)
+	_symbol(inspected, Vector2(605, 130), _tint(inspected))
+	_text(Vector2(651, 141), meta[0], 31)
+	_text(Vector2(580, 196), meta[5], 22, MUTED)
+	_text(
+		Vector2(580, 245),
+		"%.2f kg each    /    Packed × %d" % [meta[3] * .001, run.bag.get(inspected, 0)],
+		22,
+		GOLD
+	)
+	if run.bag.has(inspected):
+		for i in 2:
+			if meta[4] == Survivor.FOOD:
+				var title := "UNBIND" if run.quick[i] == inspected else "QUICK"
+				_box(_pair(i, 294), title + "   %d" % (i + 1), SLATE, MOSS)
+			var verb := "STORE" if _chest() else "DROP"
+			_box(_pair(i, 378), verb + ("   ONE" if i == 0 else "   STACK"), SLATE, GOLD)
+	_box(ACTION, "BACK", SLATE)
+
+
+func _gear_page() -> void:
+	_text(Vector2(578, 53), "EQUIPMENT", 36, PAPER, true)
+	_text(Vector2(579, 92), "Tap a spare in the backpack to equip or replace.", 21, MUTED)
+	var names := ["gloves", "coat", "vest", "ruck", "tools"]
+	var benefits := ["Hit strength", "−2 damage", "−4 damage", "+10 kg", "Bench recipes"]
+	for i in names.size():
+		var name_id: String = names[i]
+		var value := run.condition(name_id)
+		var limit: int = Survivor.CONDITION[name_id]
+		var at := Vector2(576, 115 + i * 68)
+		var tint := MOSS if value > 0 else MUTED
+		draw_rect(Rect2(at, Vector2(501, 61)), SLATE)
+		_symbol(name_id, at + Vector2(32, 31), tint)
+		_text(at + Vector2(68, 29), Survivor.ITEMS[name_id][0], 23)
+		_text(at + Vector2(68, 51), benefits[i], 17, tint)
+		_text(at + Vector2(358, 29), "%d / %d" % [value, limit] if value else "EMPTY", 19, tint)
+		draw_rect(Rect2(at + Vector2(355, 40), Vector2(121, 5)), Color("122023"))
+		draw_rect(Rect2(at + Vector2(355, 40), Vector2(121 * float(value) / limit, 5)), tint)
+	_text(
+		Vector2(579, 485), "QUICK SLOTS   /   Set from an item icon, tap below to clear", 19, GOLD
+	)
+	for i in 2:
+		var item: String = run.quick[i]
+		var label: String = (
+			"Empty" if not item else Survivor.ITEMS[item][0] + "  × %d" % run.bag.get(item, 0)
 		)
+		_box(_pair(i, 498), "%d   %s" % [i + 1, label], SLATE, PAPER, 19)
 
 
-# Small flat pictograms remain legible at mobile HUD scale.
-func _symbol(item: String, at: Vector2, color: Color) -> void:
-	var ink := Color("182428")
-	match item:
-		"gloves":
-			draw_rect(Rect2(at + Vector2(-11, -3), Vector2(24, 19)), color)
-			for i in 4:
-				var tip := at + Vector2(-9 + i * 6, -17 + absf(i - 1) * 2)
-				draw_line(tip, at + Vector2(-9 + i * 6, 0), color, 5)
-			draw_line(at + Vector2(-9, 9), at + Vector2(-18, -4), color, 6)
-			draw_rect(Rect2(at + Vector2(-10, 17), Vector2(22, 4)), PAPER)
-		"water":
-			draw_rect(Rect2(at + Vector2(-6, -22), Vector2(12, 6)), PAPER)
-			draw_colored_polygon(
-				PackedVector2Array(
-					[
-						at + Vector2(-6, -14),
-						at + Vector2(6, -14),
-						at + Vector2(12, -6),
-						at + Vector2(12, 19),
-						at + Vector2(-12, 19),
-						at + Vector2(-12, -6)
-					]
-				),
-				color
+func _craft_page() -> void:
+	_text(Vector2(578, 51), "CRAFTING", 35, PAPER, true)
+	var station := run.station(key)
+	_text(Vector2(852, 46), "TOOLS   %d / 12" % run.equipped.tools, 21, GOLD)
+	for i in 3:
+		_box(
+			_station_rect(i),
+			Survivor.STATIONS[i].to_upper(),
+			Color("af4b30") if section == i else SLATE
+		)
+	var recipes := _recipes()
+	for i in recipes.size():
+		var item: String = recipes[i]
+		var recipe: Array = Survivor.RECIPES[item]
+		var rect := _recipe_rect(i)
+		var ok := run.craft_error(item, station).is_empty()
+		draw_rect(rect, Color("223235"))
+		_symbol(item, rect.position + Vector2(35, 33), _tint(item))
+		_text(rect.position + Vector2(72, 28), Survivor.ITEMS[item][0], 23)
+		var x := rect.position.x + 72
+		for part in recipe[1]:
+			var need: int = recipe[1][part]
+			var have: int = run.bag.get(part, 0)
+			var label := "%s %d/%d" % [Survivor.ITEMS[part][0], have, need]
+			if part == "water":
+				label = "Water %d/%d" % [have, need]
+			if part == "beans":
+				label = "Beans %d/%d" % [have, need]
+			if part == "herb":
+				label = "Greens %d/%d" % [have, need]
+			_text(Vector2(x, rect.position.y + 52), label, 18, MOSS if have >= need else COLORS[0])
+			x += FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 13
+		if recipe[2]:
+			_text(
+				Vector2(x, rect.position.y + 52),
+				"Tool",
+				18,
+				MOSS if run.equipped.tools else COLORS[0]
 			)
-			draw_rect(Rect2(at + Vector2(-12, -2), Vector2(24, 11)), PAPER)
-		"juice":
-			draw_rect(Rect2(at + Vector2(-13, -12), Vector2(26, 32)), color)
-			draw_rect(Rect2(at + Vector2(-7, -20), Vector2(14, 7)), PAPER)
-			draw_circle(at + Vector2(0, 6), 7, RED)
-			draw_line(at + Vector2(0, 1), at + Vector2(5, -5), ink, 3)
-		"beans":
-			draw_rect(Rect2(at + Vector2(-15, -19), Vector2(30, 38)), PAPER)
-			draw_rect(Rect2(at + Vector2(-15, -14), Vector2(30, 28)), RED)
-			draw_circle(at, 9, color)
-			draw_line(at + Vector2(-8, 18), at + Vector2(8, 18), MUTED, 2)
-		"bar":
-			draw_rect(Rect2(at + Vector2(-18, -11), Vector2(36, 22)), color)
-			for dx in [-14, 14]:
-				draw_line(at + Vector2(dx, -12), at + Vector2(dx, 12), RED, 5)
-			draw_line(at + Vector2(-5, 8), at + Vector2(5, -8), PAPER, 5)
-		"bandage":
-			draw_rect(Rect2(at + Vector2(-18, -15), Vector2(36, 30)), PAPER)
-			draw_line(at + Vector2.UP * 10, at + Vector2.DOWN * 10, RED, 6)
-			draw_line(at + Vector2.LEFT * 10, at + Vector2.RIGHT * 10, RED, 6)
-
-
-func _project(p: Vector2) -> Vector2:
-	return CHART.get_center() + p * .448
-
-
-func _map() -> void:
-	_text(Vector2(580, 55), "DISTRICT  01", 36, PAPER, true)
-	_text(Vector2(934, 51), "1 × 1 KM", 24, GOLD)
-	_text(Vector2(580, 92), "Tap to mark a route. Tap the pin to clear.", 21, MUTED)
-	draw_rect(CHART, Color("283d39"))
-	for i in range(-500, 501, 100):
-		draw_line(_project(Vector2(i, -500)), _project(Vector2(i, 500)), Color("3d5049"))
-		draw_line(_project(Vector2(-500, i)), _project(Vector2(500, i)), Color("3d5049"))
-	var river := PackedVector2Array()
-	for z in range(-500, 501, 10):
-		river.append(_project(Vector2(Relief.river_x(z), z)))
-	draw_polyline(river, Color("417988"), 9, true)
-	for lake in [Vector3(171, -248, 55), Vector3(78, -36, 17), Vector3(105, 293, 25)]:
-		draw_circle(_project(Vector2(lake.x, lake.y)), lake.z * .448, Color("417988"))
-	for x in Atlas.HIGHWAYS:
-		draw_line(_project(Vector2(x, -500)), _project(Vector2(x, 500)), Color("958c78"), 4)
-	for z in Atlas.STREETS:
-		draw_line(_project(Vector2(-500, z)), _project(Vector2(500, z)), Color("958c78"), 3)
-	for lot in Atlas.LOTS:
-		var p := _project(Vector2(lot[0], lot[1]))
-		if lot[3] == 6:
-			draw_polyline(
-				PackedVector2Array([p + Vector2(-4, 3), p + Vector2(0, -4), p + Vector2(4, 3)]),
-				GOLD,
-				2
-			)
+		_box(
+			Rect2(rect.position + Vector2(396, 8), Vector2(95, 49)),
+			"MAKE",
+			RED if ok else Color("162426"),
+			PAPER if ok else MUTED
+		)
+	var hint := "Carry the kit, then tap PLACE in your backpack."
+	if section == 1:
+		hint = (
+			"A tool kit costs 2 scrap and 1 wood."
+			if station == "Bench"
+			else "Use a worktable at the service shop or camp."
+		)
+	if section == 2:
+		hint = "Collect water while wading. Use a lit fire."
+		if station in ["Cold", "Fire"]:
+			var remaining: float = maxf(0, run.camps[key][3] - run.hours)
+			hint = "Fuel    %.1f h    /    Wood × %d" % [remaining, run.bag.get("wood", 0)]
+	var bottom := 145 + recipes.size() * 71
+	if not run.camps.has(key) or bottom < 462:
+		_text(Vector2(579, bottom + 23), hint, 20, MUTED)
+	if run.camps.has(key):
+		if station in ["Cold", "Fire"]:
+			_box(Rect2(576, 502, 244, 51), "+ 4 H    /    1 WOOD", SLATE, GOLD)
+			_box(Rect2(831, 502, 243, 51), "RECOVER 2 STONE", SLATE)
 		else:
-			draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), GOLD if lot[3] >= 3 else PAPER)
-	for label in Sites.ENTRIES:
-		if not run.discovered.has(label):
-			continue
-		var pin := _project(Sites.ENTRIES[label])
-		draw_circle(pin, 5, GOLD)
-		var label_at := pin + Vector2(9, 6)
-		match label:
-			"Last convoy":
-				label_at += Vector2(14, -13)
-			"Willow Bridge":
-				label_at += Vector2(-94, 21)
-			"Mill Pond":
-				label_at += Vector2(7, 0)
-			"Pine camp":
-				label_at += Vector2(-81, 10)
-			"Flooded farm":
-				label_at += Vector2(4, -15)
-		draw_string_outline(
-			FONT, label_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("162528")
-		)
-		_text(label_at, label, 16, GOLD)
-	for district in Atlas.NAMES:
-		if not run.discovered.has(district):
-			continue
-		var p := _project(Atlas.NAMES[district]) + Vector2(15, -15)
-		if district == "Eastgate":
-			p += Vector2(2, 26)
-		elif district == "Alder Creek":
-			p.x -= 120
-		elif p.x > 932:
-			p.x -= 102
-		if district == "Mercy Pass":
-			p.y += 35
-		draw_string_outline(
-			FONT, p, district, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color("162528")
-		)
-		_text(p, district, 19)
-	_text(Vector2(1029, 139), "N", 22)
-	var here := _project(Vector2(run.position.x, run.position.z))
-	var arrow := PackedVector2Array()
-	for v in [Vector2(0, -13), Vector2(-8, 9), Vector2(0, 5), Vector2(8, 9)]:
-		arrow.append(here + v.rotated(-run.angles.x))
-	draw_circle(here, 13, Color("112224"))
-	draw_colored_polygon(arrow, Color("8fe9f4"))
-	if run.marker.is_finite():
-		var pin := _project(run.marker)
-		draw_circle(pin, 8, RED)
-		draw_circle(pin, 8, PAPER, false, 2)
-	_text(Vector2(606, 612), "▲  Camps    ■  Buildings    ●  Sites", 19, GOLD)
+			_box(UTILITY, "PACK UP WORKTABLE", SLATE, GOLD)
+
+
+func _note_page() -> void:
+	var lines: String = Sites.NOTES[key.get_slice("/", 0)]
+	draw_rect(Rect2(588, 72, 476, 433), PAPER)
+	draw_multiline_string(
+		FONT,
+		Vector2(613, 131),
+		lines,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		422,
+		25,
+		-1,
+		Color("322e25"),
+		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
+	)
+
+
+func _row_rect(i: int, take: bool) -> Rect2:
+	return Rect2(577 if take else 20, (123 if take else 160) + i * 71, 499 if take else 496, 64)
+
+
+func _pair(i: int, y: int) -> Rect2:
+	return Rect2(577 + i * 255, y, 243, 60)
+
+
+func _filter_rect(i: int) -> Rect2:
+	return Rect2(FILTER_X[i], 104, FILTER_X[i + 1] - FILTER_X[i] - 4, 46)
+
+
+func _page_rect(side: int, take: bool) -> Rect2:
+	return Rect2((577 if take else 20) + side * 357, 422 if take else 523, 139, 50)
+
+
+func _recipe_rect(i: int) -> Rect2:
+	return Rect2(576, 139 + i * 71, 500, 64)
+
+
+func _nav_rect(i: int) -> Rect2:
+	return Rect2(572 + i * 109, 573, 102, 62)
+
+
+func _station_rect(i: int) -> Rect2:
+	return Rect2(576 + i * 169, 72, 162, 54)
