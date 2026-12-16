@@ -7,7 +7,8 @@ const ITEMS := {
 	"beans": ["Tinned beans", "Eat", Vector3(0, 36, 4)],
 	"bar": ["Oat bar", "Eat", Vector3(0, 18, 0)],
 	"juice": ["Apple juice", "Drink", Vector3(0, 7, 24)],
-	"bandage": ["Bandage", "Apply", Vector3(32, 0, 0)]
+	"bandage": ["Bandage", "Apply", Vector3(32, 0, 0)],
+	"gloves": ["Work gloves", "Wear", Vector3.ZERO]
 }
 const LABELS := ["Health", "Food", "Water"]
 const POOLS := {
@@ -20,7 +21,9 @@ const POOLS := {
 }
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
-const VERSION := 3
+const VERSION := 4
+const GLOVE_LIFE := 18
+const RESILIENCE := 6
 const HOURS_PER_SECOND := 1.0 / 120.0
 const CLEARED := ["-18,-151", "-320,156", "319,-79", "-248,-367", "318,417", "-412,86"]
 const SPECIAL := {
@@ -39,6 +42,10 @@ var discovered: Dictionary = {}
 var flashlight := false
 var crouched := false
 
+var gloves := GLOVE_LIFE
+# Keyed by the route origin, independent of the reusable body or spawn order.
+var wounds := {}
+
 var vitals := Vector3(100, 68, 60)
 var bag: Dictionary = {}
 var opened: Dictionary = {}
@@ -49,6 +56,7 @@ var arrived := false
 var marker := Vector2.INF
 var position := Vector3.ZERO
 var angles := Vector2.ZERO
+var _old_lots := {}
 
 
 func advance(seconds: float, sprinting: bool, moving := true) -> bool:
@@ -87,6 +95,9 @@ func _roll(key: String) -> Dictionary:
 	var address := key.get_slice("/", 0)
 	if address in CLEARED or address in ["-17,-45", "102,156", "-78,294"]:
 		return {}
+	if not _old_lots.has(address) and Atlas.GUARDED.has(address):
+		var reward: Array = Atlas.GUARDED[address]
+		return {reward[1]: 1} if key.get_slice("/", 1) == reward[0] else {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed ^ address.hash()
 	var design := -1
@@ -98,10 +109,10 @@ func _roll(key: String) -> Dictionary:
 	var slot := ""
 	match design:
 		0, 1, 2:
-			if chance < .52:
+			if chance < (.52 if _old_lots.has(address) else .34):
 				slot = HOME_SLOTS[rng.randi_range(0, HOME_SLOTS.size() - 1)]
 		3:
-			if chance < .88:
+			if chance < (.88 if _old_lots.has(address) else .64):
 				slot = "Produce crate" if rng.randf() < .5 else "Refrigerator"
 		4:
 			if chance < .66:
@@ -110,7 +121,7 @@ func _roll(key: String) -> Dictionary:
 			if chance < .46:
 				slot = "Parcel bin" if rng.randf() < .5 else "Front desk"
 		6:
-			if chance < .44:
+			if chance < (.44 if _old_lots.has(address) else .32):
 				slot = "Camp trunk"
 	if slot == "" or slot != key.get_slice("/", 1):
 		return {}
@@ -132,11 +143,16 @@ func collect(key: String, item: String) -> void:
 func use(item: String) -> bool:
 	if not bag.has(item):
 		return false
-	var effect: Vector3 = ITEMS[item][2]
-	var after := (vitals + effect).min(Vector3.ONE * 100)
-	if after.is_equal_approx(vitals):
-		return false
-	vitals = after
+	if item == "gloves":
+		if gloves == GLOVE_LIFE:
+			return false
+		gloves = GLOVE_LIFE
+	else:
+		var effect: Vector3 = ITEMS[item][2]
+		var after := (vitals + effect).min(Vector3.ONE * 100)
+		if after.is_equal_approx(vitals):
+			return false
+		vitals = after
 	bag[item] -= 1
 	if bag[item] == 0:
 		bag.erase(item)
@@ -147,6 +163,9 @@ func use(item: String) -> bool:
 func save() -> bool:
 	var data := {
 		"version": VERSION,
+		"wounds": wounds,
+		"gloves": gloves,
+		"old_lots": _old_lots,
 		"hours": hours,
 		"discoveries": discovered,
 		"flashlight": flashlight,
@@ -185,6 +204,13 @@ func restore() -> bool:
 	if data.is_empty():
 		return false
 	needs_settle = data.version < VERSION
+	gloves = data.get("gloves", GLOVE_LIFE)
+	wounds = data.get("wounds", {})
+	_old_lots = data.get("old_lots", {})
+	if data.version < 4:
+		# Preserve the original roll for every partially searched address.
+		for key in data.opened:
+			_old_lots[key.get_slice("/", 0)] = true
 	hours = data.get("hours", 17.0)
 	discovered = data.get("discoveries", {})
 	flashlight = data.get("flashlight", false)
@@ -220,8 +246,19 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") not in [1, 2, VERSION]:
+	if not d is Dictionary or d.get("version") not in [1, 2, 3, VERSION]:
 		return {}
+	if d.version >= 4:
+		if not d.get("gloves") is int or d.gloves < 0 or d.gloves > GLOVE_LIFE:
+			return {}
+		if not d.get("wounds") is Dictionary or not d.get("old_lots") is Dictionary:
+			return {}
+		for anchor in d.wounds:
+			var damage: Variant = d.wounds[anchor]
+			if not anchor is Vector3 or not anchor.is_finite():
+				return {}
+			if not damage is int or damage < 1 or damage > RESILIENCE:
+				return {}
 	if d.version >= 2:
 		if not d.get("hours") is float or not is_finite(d.hours) or d.hours < 0:
 			return {}

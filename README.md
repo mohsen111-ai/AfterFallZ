@@ -1,8 +1,8 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.3.1** fixes gaps in house walls and pine trees and reduces rendering work. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.3.2** adds first-person strikes, distractions and persistent encounters in town and in the woods. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[Compare the repairs and explore the district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
+[View combat, the clinic and the district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
@@ -16,9 +16,13 @@ Walk through the shallows and swim automatically in the river channel or Lake Gr
 
 Mercy Pass is safe. Head north toward the crashed bus for the first walker. Watch for a faster infected beyond the Alder Creek market. An amber arc shows the direction of a pursuit. When it turns red, step out of reach or face the infected and tap **SHOVE** to interrupt the attack. The shove takes 1.35 seconds to recharge and creates room to escape. A landed attack costs 12 health.
 
-Crouching shortens sight and hearing range. Sprinting, splashes and shoves can draw infected toward the noise. Darkness reduces their sight range and a lit flashlight makes you easier to spot. Lose sight behind a building or vehicle and move away quietly while they investigate. Resting requires getting clear of an attack.
+Crouching shortens sight and hearing range. Sprinting, splashes, opening a container, shoves and strikes can attract infected. Darkness reduces their sight range and a lit flashlight makes you easier to spot. Break sight behind a building or vehicle and move away quietly while they search. A nearby infected can draw others toward its call.
 
-The district has 15 street patrols, including three runners. Up to six nearby bodies are reused, with slower animation updates past 24 m. Patrols use local obstacle avoidance. They restart on returning to the area or loading a save. Player health and supplies persist.
+Aim at a surface within 16 metres and tap **LURE** to make a metallic clatter. The ring marks where the sound landed. Unaware infected investigate the sound. Those already chasing you keep coming. The action recharges in six seconds. The **SEARCHING** indicator means a nearby patrol is investigating something.
+
+Tap **HIT** when facing an infected up close. Strikes check range, aim and cover at contact. A flash at the reticle confirms a hit. Work gloves last 18 landed hits. A fresh infected takes three hits with gloves or six bare-handed. Misses and shoves cause no wear. Tap **WEAR** in the backpack to replace a worn pair. The post office parcel bin is a good place to find a spare.
+
+An orange X marks a building that was occupied during evacuation. The district has 15 street patrols, including three runners, plus 12 occupied buildings and eight woodland routes. Up to six nearby infected share a pool. Distant patrols idle and their animations update less often. Movement uses local obstacle avoidance and fixed doorways. Surviving patrols restart their routes after unloading or reloading. Injuries, defeated patrols and glove wear persist. Fallen models disappear when the pool releases them.
 
 | Action | Touch | Desktop |
 |---|---|---|
@@ -28,6 +32,8 @@ The district has 15 street patrols, including three runners. Up to six nearby bo
 | Toggle crouch | Crouching figure | C |
 | Toggle flashlight | Flashlight icon | F |
 | Read a note or sleep | Aim at a notice or bed, then tap the interaction button | E or left click |
+| Strike | HIT | Right click |
+| Distract a patrol | Aim at a surface and tap LURE | Q |
 | Shove a nearby infected | Face it and tap SHOVE | E or left click |
 | Use a nearby panel | Power button | E or left click |
 | Search | Aim at a nearby crate, refrigerator, desk, cabinet or nightstand and tap the magnifying glass | E or left click |
@@ -40,7 +46,7 @@ The district has 15 street patrols, including three runners. Up to six nearby bo
 
 A full day lasts 48 minutes of active play, including about 16 minutes of night. New games start at 17:00. Clouds, rain, fog, daylight and ambient sound change over time. Rest at a dry bed after 18:00 or before 06:00 to wake at 06:30. Rest takes a little food and water. Powering the tower turns on nearby lights at night. Adjust Brightness in Settings.
 
-At rest, hunger and thirst increase at 12% of the walking rate. Sprinting uses 155% of the walking rate. Sprinting and jumping have no stamina cost or cooldown. Crouching and wading slow movement. Each ordinary building now rolls zero or one item across all its containers. The first home guarantees one bottle of water. The marked special caches have one item apiece. Look for red cases at clinics for a more reliable supply.
+At rest, hunger and thirst increase at 12% of the walking rate. Sprinting uses 155% of the walking rate. Sprinting and jumping have no stamina cost or cooldown. Crouching and wading slow movement. On a new run, ordinary furnished homes have a 34% chance to contain a single item. Marked buildings each hold one guaranteed item. Previously searched addresses keep their original loot rules when upgrading. The first home guarantees one bottle of water. The marked special caches have one item apiece. Look for red cases at clinics for a more reliable supply.
 
 Food and water decline during play. An empty meter costs health. Eat beans or oat bars, drink water or juice, and use bandages to heal. Items stack without a weight limit in this preview. If you collapse, you wake at Mercy Pass with reduced vitals and keep your supplies. The backpack pauses time.
 
@@ -64,7 +70,7 @@ The UI stays at the screen resolution. Medium and High use one shadow map with a
 
 ## Running and testing
 
-Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing, camera response, surface audio, performance diagnostics and preference reload. They also test real touch events for the backpack, persistence after reloading the scene, survival, backup recovery and streaming over the full district. The tests cover 500 loot seeds, save migration, obstructed spawns, sleep, weather, notes, wading and bridge decks. Run `tests/gallery.gd` the same way as the render probe below to regenerate the gallery in AFZ_REPORT. The grid sweep checks all building entrances by physics ray and checks that each location has distinct container keys.
+Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing, camera response, surface audio, performance diagnostics and preference reload. They also test real touch events for the backpack, persistence after reloading the scene, survival, backup recovery and streaming over the full district. The tests cover 500 loot seeds, save migration, obstructed spawns, sleep, weather, notes, wading and bridge decks. Run `tests/gallery.gd` the same way as the render probe below to regenerate the gallery in AFZ_REPORT. The grid sweep checks entrances, container keys, marked rewards and the clearance of both endpoints and the path of each patrol. The encounter tests cover touch strikes, distractions, group alerts, cover, glove wear, saving, migration and reuse of the six bodies.
 
 For a repeatable geometry comparison, run `XDG_DATA_HOME="$(mktemp -d)" godot --path game --script "$PWD/tests/render_probe.gd"` with a graphical display after import. The probe samples nine camera views on High. Set AFZ_REPORT to an existing directory to save the corresponding images. Use the same viewport size and renderer across builds. The probe measures geometry and draw calls. Measure frame rate on the phone.
 
@@ -86,6 +92,7 @@ A separate test covers ten cloudy views near the first house, the forest, town a
 |---|---:|---:|---:|---:|
 | 0.3.0 | 129,052 | 30,989 | 34,521 | 70.2 |
 | 0.3.1 | 70,992 | 20,816 | 24,114 | 68.0 |
+| 0.3.2 | 72,231 | 22,509 | 26,018 | 69.0 |
 
 Run `tests/district_probe.gd` in place of `tests/render_probe.gd` above with `AFZ_QUALITY=MEDIUM` or `AFZ_QUALITY=HIGH`. Use separate AFZ_REPORT directories to keep both sets of images. These counts measure rendering work. Android frame rates still need a device test.
 
@@ -109,6 +116,7 @@ Compare both presets against the [wall and pine views](docs/gallery.md). Walk ar
 4. Check dry and wet steps, crouch, sprint, surface swimming and different interiors. Follow the road north and read the note. Check twilight, torch visibility, automatic lights after restoring power and sleeping at a dry bed.
 5. Save and relaunch. Check the container, inventory, vitals and waypoint. Record diagnostics on the highway, in town and in the trees, including after 30 minutes. Sixty FPS is a target.
 6. Compare walking and crouching near the convoy. Dodge, shove, check directional audio, and open the backpack during an attack. Check frame times during a pursuit at the crossroads.
+7. Aim at a patch of road, tap LURE and watch the patrol investigate. Check that the clinic has an orange X next to the entrance. Test HIT and SHOVE while moving. Leave the area, save and reload to check that the defeated patrol stays gone and the glove count persists.
 
 ## Project direction
 

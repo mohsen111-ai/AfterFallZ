@@ -4,6 +4,8 @@ extends Node
 const RATE := 16000
 const Footsteps = preload("res://audio/footsteps.gd")
 
+var _distant := AudioStreamPlayer.new()
+var _distant_delay := 23.0
 var _layers := {}
 var _call_delay := 3.0
 var _bank := Footsteps.new()
@@ -17,7 +19,8 @@ var _finish: AudioStreamWAV
 
 
 func _ready() -> void:
-	for channel in [_wind, _tones, _steps, _water]:
+	_distant.stream = preload("res://audio/field/distant.ogg")
+	for channel in [_wind, _tones, _steps, _water, _distant]:
 		add_child(channel)
 	_click = _sample("power", .32)
 	_finish = _sample("signal", 1.34)
@@ -35,8 +38,18 @@ func _ready() -> void:
 			channel.play()
 
 
+func pause_encounters(paused: bool) -> void:
+	_distant.stream_paused = paused
+
+
 func environment(delta: float, daylight: float, rain: float, water: float, indoors: bool) -> void:
 	var shelter := .29 if indoors else 1.0
+	_distant_delay -= delta
+	_distant.volume_linear = lerpf(.23, .115, daylight) * shelter
+	if _distant_delay <= 0:
+		_distant_delay = randf_range(38, 88) + 29 * daylight
+		_distant.pitch_scale = randf_range(.78, 1.12)
+		_distant.play()
 	_wind.volume_linear = shelter * (.76 + rain * .6)
 	_layers.night.volume_linear = .105 * (1.0 - daylight) * shelter
 	_layers.river.volume_linear = lerpf(

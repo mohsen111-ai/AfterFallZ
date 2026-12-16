@@ -23,3 +23,8 @@ if grep -E '^(SCRIPT )?ERROR:|^FAIL:' "$test_dir/sweep.log"; then
     exit 1
 fi
 grep -q 'District sweep complete' "$test_dir/sweep.log"
+timeout 90 godot --headless "${project[@]}" --fixed-fps 60 --script "$PWD/tests/encounters.gd" 2>&1 | tee "$test_dir/encounters.log"
+if grep -E '^(SCRIPT )?ERROR:|^FAIL:' "$test_dir/encounters.log"; then
+    exit 1
+fi
+grep -q 'Encounter checks complete: 0 failed' "$test_dir/encounters.log"

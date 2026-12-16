@@ -9,6 +9,7 @@ const Survivor = preload("res://player/survivor.gd")
 const Pack = preload("res://ui/pack.gd")
 const Relief = preload("res://world/relief.gd")
 const Sites = preload("res://world/sites.gd")
+const Actions = preload("res://player/actions.gd")
 const Infected = preload("res://world/infected.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -16,6 +17,7 @@ var run := Survivor.new()
 var pack := Pack.new()
 var district := PassScene.new()
 var walker := Walker.new()
+var actions := Actions.new()
 var infected := Infected.new()
 var vista := Camera3D.new()
 var menu := Menu.new()
@@ -48,6 +50,10 @@ func _ready() -> void:
 	add_child(district)
 	add_child(walker)
 	add_child(infected)
+	walker.camera.add_child(actions)
+	actions.notice.connect(_notify)
+	hud.actions = actions
+	infected.run = run
 	add_child(vista)
 	vista.fov = 56
 	vista.position = Vector3(-2.95, 1.95, 17.85)
@@ -151,6 +157,8 @@ func _show(next: String) -> void:
 		pack.hide()
 	state = next
 	infected.pause_audio(state != "play")
+	actions.pause_audio(state != "play")
+	sound.pause_encounters(state != "play")
 	hud.clear_input()
 	walker.set_physics_process(state == "play")
 	walker.set_process(state == "play")
@@ -159,6 +167,7 @@ func _show(next: String) -> void:
 	menu.open(state, prefs)
 	if state == "title":
 		infected.reset()
+		actions.reset()
 		walker.torch.visible = false
 		district.weather.clear_precipitation()
 		district.landscape.follow(vista.position, true)
@@ -199,6 +208,8 @@ func _begin(resume: bool) -> void:
 	Relief.tick_water(0, true)
 	infected.reset()
 	run = candidate
+	actions.reset()
+	infected.run = run
 	_settle_legacy = run.needs_settle
 	hud.run = run
 	walker.reset()
@@ -245,10 +256,17 @@ func _command(action: String) -> void:
 			if state == "play":
 				walker.set_crouch(not walker.crouched)
 				hud.queue_redraw()
+		"strike":
+			if state == "play" and not walker.swimming:
+				actions.strike(run.gloves > 0)
+		"lure":
+			if state == "play" and not walker.swimming:
+				actions.distract()
 		"use":
 			if state == "play":
 				if infected.target:
-					infected.shove(walker.position)
+					if actions.recovery <= 0:
+						infected.shove(walker.position)
 					hud.queue_redraw()
 				elif _focused.begins_with("rest/"):
 					if infected.unsafe_to_rest:
@@ -266,6 +284,8 @@ func _command(action: String) -> void:
 					run.discovered[_focused] = true
 					_open_pack(_focused)
 				elif _focused != "":
+					if not run.opened.has(_focused):
+						infected.noise(walker.position, 4 if walker.crouched else 10)
 					run.search(_focused)
 					_open_pack(_focused)
 				else:
@@ -331,6 +351,7 @@ func _process(delta: float) -> void:
 	if run.advance(delta, walker.running, speed > .35):
 		walker.reset()
 		infected.reset()
+		actions.reset()
 		district.landscape.follow(walker.position, true)
 		run.vitals = Vector3(50, 36, 34)
 		_notify("You collapsed and woke at Mercy Pass")
@@ -351,7 +372,7 @@ func _discover(flat: Vector2) -> void:
 			if flat.distance_squared_to(names[label]) < reach * reach:
 				run.discovered[label] = true
 				if label == "Last convoy":
-					_notify("Last convoy    /    Crouch to keep quiet")
+					_notify("Last convoy    /    Crouch and aim LURE at the road")
 				elif label != "Mercy Pass":
 					_notify("Discovered    /    " + label)
 				break
@@ -409,6 +430,7 @@ func _physics_process(delta: float) -> void:
 		if infected.tick(delta, walker, district.weather.daylight):
 			run.vitals.x = maxf(0, run.vitals.x - 12)
 			hud.hurt()
+		actions.tick(delta, walker, infected)
 		_focused = "" if infected.target else walker.search_target()
 
 

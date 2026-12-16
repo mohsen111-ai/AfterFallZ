@@ -1,9 +1,21 @@
-## District patrols reuse a small set of bodies. Positions are on the graded
-## streets, clear of wrecks and river crossings. Each route has two endpoints.
+## The route origin identifies a patrol across saves and pool reuse.
 extends Node3D
 
 const Roamer = preload("res://world/roamer.gd")
 const Walker = preload("res://player/walker.gd")
+const Atlas = preload("res://world/atlas.gd")
+const Relief = preload("res://world/relief.gd")
+const Survivor = preload("res://player/survivor.gd")
+const WOODS := [
+	Vector2(-59, -45),
+	Vector2(56, 29),
+	Vector2(-94, 110),
+	Vector2(135, -151),
+	Vector2(225, 106),
+	Vector2(-221, 131),
+	Vector2(65, -266),
+	Vector2(-395, -178)
+]
 const LIMIT := 6
 const COOLDOWN := 1.35
 const ROUTES := [
@@ -24,6 +36,9 @@ const ROUTES := [
 	[Vector3(1, 0, 403), Vector3(1, 0, 419), false],
 ]
 
+var routes := ROUTES.duplicate()
+var run: Survivor
+var searching := false
 var active: Dictionary[int, Roamer] = {}
 var target: Roamer
 var closest_threat: Roamer
@@ -33,7 +48,26 @@ var _pool: Array[Roamer] = []
 var _refresh := 0.0
 
 
+func _init() -> void:
+	for lot in Atlas.LOTS:
+		if not Atlas.GUARDED.has("%d,%d" % [lot[0], lot[1]]):
+			continue
+		var center := Vector3(lot[0], 0, lot[1])
+		var facing := Vector3.BACK.rotated(Vector3.UP, lot[2] * PI / 2)
+		routes.append([center - facing * 2.5, center + facing * 3.3, false, center + facing * 5])
+	for clearing in WOODS:
+		var end: Vector2 = clearing + Vector2(4, 3)
+		routes.append(
+			[
+				Vector3(clearing.x, Relief.height(clearing), clearing.y),
+				Vector3(end.x, Relief.height(end), end.y),
+				false
+			]
+		)
+
+
 func reset() -> void:
+	searching = false
 	for actor in active.values():
 		actor.retire()
 		_pool.append(actor)
@@ -50,38 +84,73 @@ func pause_audio(paused: bool) -> void:
 		actor.pause_audio(paused)
 
 
+func _release(id: int) -> void:
+	var actor := active[id]
+	actor.retire()
+	_pool.append(actor)
+	active.erase(id)
+
+
 func _populate(player: Vector3) -> void:
 	for id in active.keys():
 		var actor := active[id]
-		if actor.position.distance_squared_to(player) > 74 * 74:
-			actor.retire()
-			_pool.append(actor)
-			active.erase(id)
-	for id in ROUTES.size():
-		if active.size() == LIMIT:
-			break
-		var start: Vector3 = ROUTES[id][0]
-		if active.has(id) or start.distance_squared_to(player) > 54 * 54:
-			continue
-		var finish: Vector3 = ROUTES[id][1]
-		# Continue may load an old save right on an encounter.
+		var range_limit := 27 if actor.state == Roamer.State.DOWN else 74
+		if actor.position.distance_squared_to(player) > range_limit * range_limit:
+			_release(id)
+	for id in routes.size():
+		var route: Array = routes[id]
+		var start: Vector3 = route[0]
 		var distance := start.distance_squared_to(player)
+		if active.has(id) or distance > 54 * 54 or run.wounds.get(start, 0) >= Survivor.RESILIENCE:
+			continue
+		if active.size() == LIMIT:
+			# Keep nearby fights stable. A distant street patrol may give up
+			# its slot to an approaching interior, even in the busy town.
+			var farthest := -1
+			var threshold := maxf(24 * 24, distance + 14 * 14)
+			for other in active:
+				var range_sq := active[other].position.distance_squared_to(player)
+				if range_sq > threshold:
+					farthest = other
+					threshold = range_sq
+			if farthest < 0:
+				continue
+			_release(farthest)
+		var finish: Vector3 = route[1]
 		if distance < 6 * 6 and distance < finish.distance_squared_to(player):
 			start = finish
-			finish = ROUTES[id][0]
+			finish = route[0]
 		var actor: Roamer
 		if _pool.is_empty():
 			actor = Roamer.new()
 			add_child(actor)
 		else:
 			actor = _pool.pop_back()
-		actor.activate(id, start, finish, ROUTES[id][2])
+		actor.activate(id, start, finish, route[2])
+		actor.door = route[3] if route.size() > 3 else Vector3.INF
+		actor.anchor = route[0]
 		active[id] = actor
 
 
 func noise(point: Vector3, radius: float) -> void:
 	for actor in active.values():
 		actor.hear(point, radius)
+
+
+# Called only after this frame's aim and line of sight have been checked.
+func strike(player: Vector3) -> bool:
+	noise(player, 11 if target else 5)
+	if not target:
+		return false
+	var points := 2 if run.gloves > 0 else 1
+	var damage := mini(Survivor.RESILIENCE, run.wounds.get(target.anchor, 0) + points)
+	run.wounds[target.anchor] = damage
+	run.gloves = maxi(0, run.gloves - 1)
+	target.struck(player, damage == Survivor.RESILIENCE)
+	if closest_threat == target:
+		closest_threat = null
+	target = null
+	return true
 
 
 func shove(player: Vector3) -> void:
@@ -102,17 +171,30 @@ func tick(delta: float, walker: Walker, daylight: float) -> bool:
 	target = null
 	closest_threat = null
 	unsafe_to_rest = false
+	searching = false
 	var hit := false
 	var nearest := INF
 	var best := 0.0
 	var forward := -walker.camera.global_basis.z
 	for id in active:
 		var actor := active[id]
+		var previous := actor.state
 		if actor.tick(delta, walker, daylight):
 			hit = true
 		var offset: Vector3 = actor.position - walker.position
 		var distance := offset.length_squared()
+		if actor.state == Roamer.State.DOWN:
+			continue
+		if actor.state == Roamer.State.INVESTIGATE and distance < 18 * 18:
+			searching = true
 		var pursuing := actor.state in [Roamer.State.CHASE, Roamer.State.SWING]
+		if (
+			pursuing
+			and previous in [Roamer.State.PATROL, Roamer.State.INVESTIGATE]
+			and actor.call_ready()
+		):
+			# Others investigate the caller, never the player's hidden position.
+			noise(actor.position, 21)
 		if (
 			pursuing
 			or (distance < 16 and actor.state in [Roamer.State.STAGGER, Roamer.State.RECOVER])
@@ -123,8 +205,9 @@ func tick(delta: float, walker: Walker, daylight: float) -> bool:
 			closest_threat = actor
 		if distance > 2.1 * 2.1 or actor.state == Roamer.State.STAGGER:
 			continue
-		var alignment := forward.dot(offset.normalized())
-		if alignment > .63 and alignment > best and actor.exposed(walker):
+		var offset_to_chest := actor.position + Vector3.UP * 1.27 - walker.camera.global_position
+		var alignment := forward.dot(offset_to_chest.normalized())
+		if alignment > .76 and alignment > best and actor.exposed(walker):
 			target = actor
 			best = alignment
 	return hit

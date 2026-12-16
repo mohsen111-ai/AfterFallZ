@@ -97,6 +97,17 @@ The five audio clips were trimmed, high-pass filtered, leveled and converted to 
 
 After importing the project, run `godot --headless --path game --script "$PWD/tools/bake_shadows.gd"` from the repository root to regenerate this library from the included models.
 
+### 0.3.2 first-person animation and sound
+
+Both original files and license records were compared byte for byte with the pinned archives. Both use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), which permits adaptation, commercial use and redistribution. Credits are optional.
+
+| Source | License record | Integration |
+|---|---|---|
+| [Quaternius Animated Men, Male_LongSleeve.blend](https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius/blob/dea756baf3b3a4889d8c245e456a4791f961578a/FreeModels%20by%20Quaternius%5BPatreon%5D/Characters%20and%20Animals/Animated%20Men%20Characters%20-%20Feb%202019/Blends/Male_LongSleeve.blend) | [CC0](https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius/blob/dea756baf3b3a4889d8c245e456a4791f961578a/FreeModels%20by%20Quaternius%5BPatreon%5D/License.txt) | Cropped sleeve and hand with original skin weights and Man_Punch animation in `game/art/sleeve.glb`. Retimed for first person with a new glove and fabric shader. |
+| [80 CC0 creature SFX, monster_06.ogg](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/monster_06.ogg) | [CC0](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/f2b6264f9ab89fabc266914c3654685d68c5a39b/LICENSE) | Filtered, echoed and resampled to 24 kHz mono in `game/audio/field/distant.ogg`. Plays at varying intervals, quieter indoors. |
+
+Regenerate the arm from the repository root with Blender 4.3.2 using `blender -b --disable-autoexec /path/to/Male_LongSleeve.blend --python-exit-code 1 -P tools/bake_arm.py -- game/art/sleeve.glb`. The game synthesizes the cloth and metal sounds. The waiting room and mail scenes reuse the existing Kenney library.
+
 ## Candidate library
 
 The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.

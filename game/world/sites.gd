@@ -23,7 +23,8 @@ const NOTES := {
 	(
 		"17 OCT   /   DRIVER’S LOG\n"
 		+ "The bridge is still open. They moved the last families west.\n"
-		+ "I left a bag behind the bus. Look for the orange cones."
+		+ "My bag is behind the bus, near the cones.\n"
+		+ "Orange X means someone was still inside. The post office kept spare work gloves."
 	),
 	"farm":
 	(
@@ -82,6 +83,10 @@ func build(cell: Node3D, key: Vector2i) -> void:
 		_farm()
 	if key == Vector2i(-1, 2):
 		_camp()
+	for lot in Atlas.LOTS:
+		var site := Vector3(lot[0], 0, lot[1])
+		if Atlas.cell_at(site) == key and Atlas.GUARDED.has("%d,%d" % [lot[0], lot[1]]):
+			_evacuation(site, lot[2], lot[3])
 	for i in WILDLIFE.size():
 		var p: Vector2 = WILDLIFE[i]
 		var foot := Vector3(p.x, Relief.height(p), p.y)
@@ -145,6 +150,41 @@ func _note(p: Vector3, id: String) -> void:
 			BROWN if i else RED
 		)
 	_solid(p, Vector3(.73, 1.75, .15), 0, id + "/Read note")
+
+
+# A common evacuation mark links the driver's note to the occupied lots.
+# These details share the existing cell batch and leave the doorway clear.
+func _evacuation(site: Vector3, turn: int, design: int) -> void:
+	_small = true
+	var angle := turn * PI / 2
+	var front := Basis(Vector3.UP, angle)
+	var board := site + front * Vector3(-1.46, 1.62, 5.195)
+	_details.box(board, Vector3(.68, .86, .058), Color("2b3634"), front)
+	for side in [-1, 1]:
+		var tilt := front * Basis(Vector3.BACK, side * .68)
+		_details.box(
+			board + front.z * (.035 + side * .003), Vector3(.109, .81, .005), Color("eb702e"), tilt
+		)
+	if design not in [4, 5]:
+		return
+	# Abandoned clinic waiting room or the last undelivered mail run.
+	for i in 9:
+		var page := site + front * Vector3(2.2 + sin(i * 3.97), .038 + .001 * i, 2.4 + cos(i * 1.3))
+		var spin := Basis(Vector3.UP, i * 1.43)
+		_details.box(page, Vector3(.23, .003, .31), PALE, spin)
+		_details.box(page + spin * Vector3(0, .003, .09), Vector3(.16, .002, .03), RED, spin)
+	if design == 4:
+		for i in 2:
+			var foot := site + front * Vector3(-4.28, .031, 2.1 + i * 1.35)
+			var yaw := angle + PI / 2 - i * .44
+			var size := _details.stamp("chair", foot, 2.16, yaw)
+			_solid(foot, size, yaw)
+	else:
+		for i in 3:
+			var foot := site + front * Vector3(3.94 - i * .53, .031, 4.03 - (i % 2) * .86)
+			var yaw := angle + i * .53
+			var size := _details.stamp("cardboardBoxOpen", foot, 1.41, yaw)
+			_solid(foot, size, yaw)
 
 
 func _bridge(p: Vector3) -> void:

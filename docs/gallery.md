@@ -1,4 +1,18 @@
-# AfterFallZ 0.3.1 · Houses and pines
+# AfterFallZ 0.3.2 · Combat and survival
+
+Look for the orange X beside the clinic entrance. The driver's log at the bus explains what it means. Aim at the road and tap **LURE** to draw a patrol away, or close the distance and tap **HIT**.
+
+| Alder Creek clinic | A distraction by the bus |
+|---|---|
+| ![Orange X on the clinic doorframe and a walker inside](gallery/v32-clinic.webp) | ![A ring marks the noise on the road while a nearby patrol searches](gallery/v32-lure.webp) |
+
+| First-person strike | Spare work gloves |
+|---|---|
+| ![The glove reaches the walker and a hit marker flashes](gallery/v32-hit.webp) | ![The backpack shows a worn pair and a spare pair ready to wear](gallery/v32-gear.webp) |
+
+Captured in Godot 4.6.3 on desktop with the Mobile renderer, High settings and touch controls. The backpack view uses a test inventory with all six item types.
+
+## AfterFallZ 0.3.1 · Houses and pines
 
 The side walls now extend from floor to roof around the windows. The lower pine branches meet the trunk when viewed from below. Each pair uses the same camera position and cloudy evening light in Godot 4.6.3 on desktop with the Mobile renderer and High settings.
 

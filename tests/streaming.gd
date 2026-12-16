@@ -19,7 +19,7 @@ func _require(ok: bool, description: String) -> void:
 
 # Sweep the entire patrol path with a standing body as its cell loads.
 func _check_routes(game, key: Vector2i) -> void:
-	for route in game.infected.ROUTES:
+	for route in game.infected.routes:
 		if Atlas.cell_at(route[0]) != key:
 			continue
 		var shape := CapsuleShape3D.new()
@@ -27,9 +27,12 @@ func _check_routes(game, key: Vector2i) -> void:
 		shape.radius = .33
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape = shape
+		var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+		for end in [route[0], route[1]]:
+			query.transform.origin = end + Vector3.UP * .94
+			_require(space.intersect_shape(query, 1).is_empty(), "Patrol spawn fits at " + str(end))
 		query.transform.origin = route[0] + Vector3.UP * .94
 		query.motion = route[1] - route[0]
-		var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 		var sweep := space.cast_motion(query)
 		_require(sweep[0] == 1, "Clear infected route from " + str(route[0]))
 
@@ -179,6 +182,10 @@ func _check() -> void:
 							"Distinct cache keys at " + site.get_meta("lot")
 						)
 						containers[name] = true
+				var address: String = site.get_meta("lot").trim_suffix("/")
+				if Atlas.GUARDED.has(address):
+					var reward: Array = Atlas.GUARDED[address]
+					_require(containers.has(reward[0]), "Searchable guarded cache at " + address)
 				if containers.has("Camp trunk"):
 					camps += 1
 				else:

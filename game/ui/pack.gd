@@ -13,7 +13,8 @@ const CONDITION := {
 	"beans": "Dented tin  /  Seal intact",
 	"bar": "Dry  /  Wrapper intact",
 	"juice": "Sealed carton  /  Safe to drink",
-	"bandage": "Sterile  /  Unopened"
+	"bandage": "Sterile  /  Unopened",
+	"gloves": "Reinforced work gloves  /  18 hits"
 }
 const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
 const HEAD = preload("res://fonts/Anton-Regular.ttf")
@@ -122,7 +123,7 @@ func _activate(p: Vector2) -> void:
 			elif run.use(item):
 				message = Survivor.ITEMS[item][0] + " used"
 			else:
-				message = "Already full"
+				message = "Gloves already new" if item == "gloves" else "Already full"
 			break
 		if not hit:
 			return
@@ -143,7 +144,10 @@ func _draw() -> void:
 	draw_rect(Rect2(553, 0, 547, 642), Color("101c20fa"))
 	draw_rect(Rect2(0, 0, 105, 6), RED)
 	_text(Vector2(24, 62), "BACKPACK", 41, PAPER, true)
-	_text(Vector2(311, 57), "TAP AN ITEM TO USE", 20, MUTED)
+	var condition := (
+		"BARE HANDS" if run.gloves == 0 else "GLOVES    %d / %d" % [run.gloves, Survivor.GLOVE_LIFE]
+	)
+	_text(Vector2(326, 57), condition, 22, GOLD)
 	for i in 3:
 		var x := 26 + 165 * i
 		_text(
@@ -208,8 +212,12 @@ func _slots(items: Dictionary, take: bool) -> Array:
 	for item in Survivor.ITEMS:
 		if not items.has(item):
 			continue
+		var stride := 69 if items.size() > 5 else 82
 		var rect := Rect2(
-			577 if take else 22, (136 if take else 164) + row * 82, 499 if take else 492, 73
+			577 if take else 22,
+			(136 if take else 164) + row * stride,
+			499 if take else 492,
+			stride - 9
 		)
 		slots.append({"item": item, "take": take, "rect": rect})
 		row += 1
@@ -222,18 +230,20 @@ func _rows(items: Dictionary, take: bool) -> void:
 		var rect: Rect2 = slot.rect
 		var meta: Array = Survivor.ITEMS[item]
 		var delta: Vector3 = meta[2]
-		var color: Color = COLORS[delta.max_axis_index()]
+		var color: Color = GOLD if item == "gloves" else COLORS[delta.max_axis_index()]
 		draw_rect(rect, Color("223235"))
-		draw_rect(Rect2(rect.position, Vector2(4, 73)), color)
-		_symbol(item, rect.position + Vector2(38, 37), color)
-		_text(rect.position + Vector2(75, 33), meta[0] + "   × %d" % items[item], 26)
+		draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), color)
+		_symbol(item, rect.position + Vector2(38, rect.size.y * .5), color)
+		_text(rect.position + Vector2(75, rect.size.y * .45), meta[0] + "   × %d" % items[item], 26)
 		var effects := PackedStringArray()
+		if item == "gloves":
+			effects.append("Replace worn pair   /   18 hits")
 		for i in 3:
 			if delta[i] > 0:
 				effects.append("+%d " % delta[i] + Survivor.LABELS[i])
-		_text(rect.position + Vector2(75, 60), "     ".join(effects), 20, MUTED)
+		_text(rect.position + Vector2(75, rect.size.y * .45 + 24), "     ".join(effects), 20, MUTED)
 		_text(
-			rect.position + Vector2(377, 44),
+			rect.position + Vector2(377, rect.size.y * .5 + 8),
 			"TAKE   ‹" if take else meta[1].to_upper() + "   ›",
 			23,
 			color
@@ -244,6 +254,13 @@ func _rows(items: Dictionary, take: bool) -> void:
 func _symbol(item: String, at: Vector2, color: Color) -> void:
 	var ink := Color("182428")
 	match item:
+		"gloves":
+			draw_rect(Rect2(at + Vector2(-11, -3), Vector2(24, 19)), color)
+			for i in 4:
+				var tip := at + Vector2(-9 + i * 6, -17 + absf(i - 1) * 2)
+				draw_line(tip, at + Vector2(-9 + i * 6, 0), color, 5)
+			draw_line(at + Vector2(-9, 9), at + Vector2(-18, -4), color, 6)
+			draw_rect(Rect2(at + Vector2(-10, 17), Vector2(22, 4)), PAPER)
 		"water":
 			draw_rect(Rect2(at + Vector2(-6, -22), Vector2(12, 6)), PAPER)
 			draw_colored_polygon(

@@ -2,7 +2,7 @@
 ## together on the physics clock so menus freeze the entire encounter.
 extends CharacterBody3D
 
-enum State { PATROL, INVESTIGATE, CHASE, SWING, RECOVER, STAGGER }
+enum State { PATROL, INVESTIGATE, CHASE, SWING, RECOVER, STAGGER, DOWN }
 
 const Walker = preload("res://player/walker.gd")
 const MODEL = preload("res://art/infected.glb")
@@ -27,8 +27,16 @@ const MEMORY := 5.5
 static var _fabric := ShaderMaterial.new()
 var state := State.PATROL
 var runner := false
+var anchor := Vector3.ZERO
+var door := Vector3.INF
+var _call_timer := 0.0
+var _search_turn := 0.0
+var _stun := 0.0
 var _model: Node3D = MODEL.instantiate()
 var _mesh: MeshInstance3D = _model.get_node("Zombie/Skeleton3D/Zombie_Cylinder")
+var _bones: Skeleton3D = _model.get_node("Zombie/Skeleton3D")
+var _resting: Array[Transform3D] = []
+var _ground := Basis.IDENTITY
 var _animation: AnimationPlayer = _model.get_node("AnimationPlayer")
 var _voice := AudioStreamPlayer3D.new()
 var _impact := AudioStreamPlayer3D.new()
@@ -46,6 +54,7 @@ var _detour_time := 0.0
 
 
 func _ready() -> void:
+	_rest_pose()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = .33
 	capsule.height = 1.73
@@ -77,6 +86,12 @@ func activate(index: int, start: Vector3, finish: Vector3, fast: bool) -> void:
 	rotation.y = atan2(finish.x - start.x, finish.z - start.z)
 	velocity = Vector3.ZERO
 	runner = fast
+	_call_timer = 0
+	_search_turn = 0
+	_stun = 0
+	_model.position = Vector3.ZERO
+	_model.rotation = Vector3.ZERO
+	pause_audio(false)
 	state = State.PATROL
 	_timer = fmod(index * 1.31, 3.0)
 	_memory = 0
@@ -124,11 +139,25 @@ func _impact_sound(clip: AudioStream) -> void:
 	_impact.play()
 
 
+func call_ready() -> bool:
+	if _call_timer > 0:
+		return false
+	_call_timer = 7
+	return true
+
+
 func hear(point: Vector3, radius: float) -> void:
 	if state not in [State.PATROL, State.INVESTIGATE]:
 		return
 	if position.distance_squared_to(point) > radius * radius or not _in_territory(point):
 		return
+	# Walls muffle a noise. Query only actors already within audible range.
+	if position.distance_squared_to(point) > radius * radius * .25:
+		var query := PhysicsRayQueryParameters3D.create(position + EYES, point + Vector3.UP * .4, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit and hit.collider is StaticBody3D and hit.position.distance_to(point) > .65:
+			return
+	_search_turn = 0
 	if state == State.PATROL and _sound_delay <= 0:
 		_say(GASP)
 	state = State.INVESTIGATE
@@ -190,9 +219,67 @@ func _sense(walker: Walker, daylight: float, offset: Vector3) -> void:
 		_timer = 0
 
 
+# Fold the arms from the rig's bind pose and relax the legs. The local
+# X axis of the imported skeleton points forward. Cache once per pooled body.
+func _rest_pose() -> void:
+	var angles := {
+		"LeftArm": -.94,
+		"LeftForeArm": -.25,
+		"RightArm": .47,
+		"RightForeArm": -.39,
+		"LeftUpLeg": .18,
+		"RightUpLeg": -.09
+	}
+	for i in _bones.get_bone_count():
+		var pose := _bones.get_bone_rest(i)
+		var key := _bones.get_bone_name(i)
+		if _bones.get_bone_parent(i) == -1:
+			# The authored idle clip turns the bind pose to face +Z.
+			pose.basis = Basis(Vector3.BACK, PI * .5) * pose.basis
+		if angles.has(key):
+			var axis := _bones.get_bone_global_rest(i).basis.inverse() * Vector3.RIGHT
+			pose.basis *= Basis(axis.normalized(), angles[key])
+		_resting.append(pose)
+
+
+func _fall(delta: float) -> void:
+	if _timer <= 0:
+		return
+	var blend := minf(1, delta * 2 / _timer)
+	_timer = maxf(0, _timer - delta)
+	for i in _resting.size():
+		_bones.set_bone_pose(i, _bones.get_bone_pose(i).interpolate_with(_resting[i], blend))
+	var t := smoothstep(0, 1, 1 - _timer / .69)
+	var pitch := Basis(Vector3.RIGHT, -t * PI * .5)
+	_model.basis = (Basis.IDENTITY.slerp(_ground, t) * pitch).scaled(_model.scale)
+	_model.position.y = .143 * t - .17 * sin(t * PI)
+
+
+func struck(origin: Vector3, down: bool) -> void:
+	_destination = origin
+	_detour_time = 0
+	_push = (position - origin).slide(Vector3.UP).normalized()
+	_impact_sound(HIT)
+	if down:
+		state = State.DOWN
+		var up := basis.inverse() * get_floor_normal() if is_on_floor() else Vector3.UP
+		_ground = Basis(Quaternion(Vector3.UP, up.normalized()))
+		_timer = .69
+		_voice.stop()
+		collision_layer = 0
+		collision_mask = 0
+		velocity = Vector3.ZERO
+	else:
+		state = State.STAGGER
+		_timer = .33
+		_stun = _timer
+		_say(GASP)
+
+
 func shove(origin: Vector3) -> void:
 	state = State.STAGGER
 	_timer = 1.12
+	_stun = _timer
 	_push = (position - origin).slide(Vector3.UP).normalized()
 	_destination = origin
 	_detour_time = 0
@@ -230,11 +317,25 @@ func _steer(direction: Vector3, walker: Walker) -> Vector3:
 
 func _travel(walker: Walker, delta: float) -> Vector3:
 	if state == State.STAGGER:
+		if _stun < 1:
+			return _push * maxf(0, _timer - .19) * 11
 		return _push * maxf(0, _timer - .75) * 21
 	if state in [State.SWING, State.RECOVER] or _timer > 0:
 		return Vector3.ZERO
-	var offset := (_destination - position).slide(Vector3.UP)
+	var next := _destination
+	if door.is_finite():
+		# Route an indoor patrol through the open door when investigating
+		# an exterior noise, and through it again on the way back.
+		var normal := (door - anchor).normalized()
+		var here := (position - door).dot(normal)
+		var there := (_destination - door).dot(normal)
+		if here * there < 0 and position.distance_squared_to(door) > .45:
+			next = door
+	var offset := (next - position).slide(Vector3.UP)
 	if offset.length_squared() < .42 * .42:
+		if state == State.INVESTIGATE:
+			_search_turn += delta
+			rotation.y += delta * 1.9 * cos(_search_turn * 1.85)
 		if state == State.PATROL:
 			_destination = _end if _destination == _home else _home
 			_timer = 2.4
@@ -266,11 +367,21 @@ func _animate(delta: float, distant: bool) -> void:
 	_animation.speed_scale = rate
 	_animation.advance(_animation_time)
 	_animation_time = 0
-	var tilt := -.28 if state == State.STAGGER and _timer > .83 else 0.0
+	var tilt := -.28 if state == State.STAGGER and _timer > _stun * .55 else 0.0
 	_model.rotation.x = move_toward(_model.rotation.x, tilt, delta * 2.4)
 
 
 func tick(delta: float, walker: Walker, daylight: float) -> bool:
+	if state == State.DOWN:
+		_fall(delta)
+		return false
+	var range_sq := position.distance_squared_to(walker.position)
+	if range_sq > 36 * 36 and state == State.PATROL:
+		# Outside perception range, idle in place at a reduced animation rate.
+		velocity = Vector3.ZERO
+		_animate(delta, true)
+		return false
+	_call_timer -= delta
 	_timer -= delta
 	_memory -= delta
 	_sound_delay -= delta

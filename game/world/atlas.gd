@@ -57,6 +57,22 @@ const LOTS := [
 	[-406, -37, 2, 6],
 	[68, -296, 1, 6]
 ]
+# One worthwhile find in each occupied building. The same addresses drive
+# the patrols, so a supply case cannot silently move to an unguarded lot.
+const GUARDED := {
+	"18,-77": ["Medical case", "bandage"],
+	"-44,-84": ["Supply crate", "gloves"],
+	"-18,-119": ["Produce crate", "beans"],
+	"18,-119": ["Parcel bin", "gloves"],
+	"18,-146": ["Nightstand", "bandage"],
+	"-279,194": ["Medical case", "bandage"],
+	"319,-119": ["Supply crate", "gloves"],
+	"-282,-330": ["Refrigerator", "water"],
+	"18,-369": ["Medical case", "bandage"],
+	"280,380": ["Nightstand", "gloves"],
+	"-319,420": ["Produce crate", "beans"],
+	"423,-260": ["Supply crate", "gloves"]
+}
 const NAMES := {
 	"Mercy Pass": Vector2(0, 0),
 	"Alder Creek": Vector2(0, -100),

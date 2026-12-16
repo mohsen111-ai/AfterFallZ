@@ -13,14 +13,18 @@ const RADII := {
 	"pause": 33.0,
 	"pack": 39.0,
 	"flashlight": 39.0,
-	"crouch": 42.0
+	"crouch": 42.0,
+	"strike": 53.0,
+	"lure": 42.0
 }
 
+const Actions = preload("res://player/actions.gd")
 const Infected = preload("res://world/infected.gd")
 const Walker = preload("res://player/walker.gd")
 const Survivor = preload("res://player/survivor.gd")
 var walker: Walker
 var infected: Infected
+var actions: Actions
 var prefs: Dictionary
 var editing := false
 var run: Survivor
@@ -65,18 +69,22 @@ func center(key: String) -> Vector2:
 		"pause": Vector2(size.x - 81, 64),
 		"pack": Vector2(size.x - 82, 286),
 		"flashlight": Vector2(size.x - 216, 130),
-		"crouch": size - Vector2(307, 65)
+		"crouch": size - Vector2(307, 65),
+		"strike": size - Vector2(98, 266),
+		"lure": Vector2(102, 302)
 	}
 	var edge := Vector2.ONE * (_radius(key) + 17)
 	var pos: Vector2 = prefs.layout[key] * size if prefs.layout.has(key) else base[key]
 	# Only fall back for controls introduced after a saved custom layout.
 	if (
-		key in ["pack", "crouch", "flashlight"]
+		key in ["pack", "crouch", "flashlight", "strike", "lure"]
 		and not prefs.layout.has(key)
 		and not prefs.layout.is_empty()
 	):
 		for candidate in [
 			pos,
+			size - Vector2(423, 228),
+			Vector2(304, 296),
 			Vector2(size.x - 206, 134),
 			Vector2(size.x - 342, 134),
 			Vector2(size.x - 467, 134),
@@ -134,7 +142,7 @@ func _press(id: int, p: Vector2) -> void:
 		if editing:
 			return
 		match key:
-			"pause", "pack", "crouch", "flashlight":
+			"pause", "pack", "crouch", "flashlight", "strike", "lure":
 				action.emit(key)
 				get_viewport().set_input_as_handled()
 			"jump":
@@ -194,6 +202,9 @@ func _input(event: InputEvent) -> void:
 			_drag(-2, event.position, event.relative)
 		elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			walker.look(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if not editing and event.pressed:
+			action.emit("strike")
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if editing:
 			if event.pressed:
@@ -213,6 +224,8 @@ func _input(event: InputEvent) -> void:
 				action.emit("crouch")
 			KEY_SPACE:
 				walker.jump_requested = true
+			KEY_Q:
+				action.emit("lure")
 			KEY_E:
 				action.emit("use")
 
@@ -267,7 +280,14 @@ func _process(delta: float) -> void:
 	if not visible or editing:
 		return
 	_hit_time = maxf(0, _hit_time - delta)
-	var danger := infected.closest_threat != null or infected.target != null or _hit_time > 0
+	var danger := (
+		infected.closest_threat != null
+		or infected.target != null
+		or _hit_time > 0
+		or infected.searching
+		or actions.recovery > 0
+		or actions.lure_delay > 0
+	)
 	if danger or _danger_visible:
 		queue_redraw()
 	_danger_visible = danger
@@ -320,6 +340,7 @@ func _draw() -> void:
 
 func _threat() -> void:
 	var center_at := size * .5
+	_encounter(center_at)
 	if _hit_time > 0:
 		for i in 10:
 			var inset := 5.0 * i
@@ -335,7 +356,33 @@ func _threat() -> void:
 		draw_arc(center_at, radius, direction - .48, direction + .48, 20, INK, 8, true)
 		draw_arc(center_at, radius, direction - .48, direction + .48, 20, color, 4, true)
 	if infected.target and not _touch_enabled():
-		_text(center_at + Vector2(-44, 109), "[E]  SHOVE", 22, AMBER)
+		_text(center_at + Vector2(-103, 123), "[E]  SHOVE    /    [RMB]  HIT", 22, AMBER)
+
+
+func _encounter(at: Vector2) -> void:
+	if actions.ringing > 0 and not walker.camera.is_position_behind(actions.lure_point):
+		var source := walker.camera.unproject_position(actions.lure_point)
+		var pulse := fmod(1.25 - actions.ringing, .42) / .42
+		var tint := Color(AMBER, (1 - pulse) * minf(1, actions.ringing * 4))
+		draw_circle(source, 5, AMBER, false, 2, true)
+		draw_arc(source, 10 + 27 * pulse, 0, TAU, 36, tint, 3, true)
+	if actions.feedback > 0:
+		for i in 4:
+			var axis := Vector2.ONE.rotated(i * PI / 2)
+			draw_line(at + axis * 6, at + axis * 13, WHITE, 3, true)
+	if infected.target or actions.recovery > 0:
+		var label := "GLOVES   %d" % run.gloves if run.gloves > 0 else "BARE HANDS"
+		_caption(at + Vector2(0, 79), label, AMBER)
+	elif infected.searching and not infected.closest_threat:
+		_caption(Vector2(at.x, 101), "SEARCHING", AMBER)
+	elif walker.crouched and not infected.closest_threat:
+		_caption(Vector2(at.x, 101), "QUIET", Color("9ed7ca"))
+
+
+func _caption(at: Vector2, label: String, tint: Color) -> void:
+	var width := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	draw_rect(Rect2(at - Vector2(width * .5 + 10, 15), Vector2(width + 20, 30)), INK)
+	_text(at + Vector2(-width * .5, 6), label, 18, tint)
 
 
 func _button(key: String, p: Vector2, radius: float) -> void:
@@ -347,6 +394,26 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 	draw_circle(p, radius, Color(INK, alpha * opacity), true, -1, true)
 	draw_circle(p, radius, color, false, 2.35, true)
 	match key:
+		"strike", "lure":
+			var hit := key == "strike"
+			var progress := (
+				1
+				- (
+					actions.recovery / Actions.DURATION
+					if hit
+					else actions.lure_delay / Actions.LURE_DELAY
+				)
+			)
+			var label := "HIT" if hit else "LURE"
+			var tint := Color(AMBER if hit and infected.target else WHITE, opacity)
+			if progress < 1:
+				tint = Color(tint, opacity * .5)
+				draw_arc(p, radius, -PI / 2, TAU * progress - PI / 2, 48, AMBER, 4, true)
+			elif hit and infected.target:
+				draw_circle(p, radius - 4, Color("a23c26bb"))
+			var fs := roundi(radius * (.55 if hit else .47))
+			var width := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			_text(p + Vector2(-width * .5, fs * .32), label, fs, tint)
 		"move":
 			draw_circle(
 				p + walker.move_stick * radius * .65,
@@ -400,9 +467,14 @@ func _button(key: String, p: Vector2, radius: float) -> void:
 			draw_line(p + Vector2(-.29, .1) * radius, p + Vector2(.29, .1) * radius, color, 3, true)
 		"use":
 			if not editing and infected.target:
-				var ready := infected.cooldown <= 0
+				var ready := infected.cooldown <= 0 and actions.recovery <= 0
 				var tint := Color(AMBER if ready else WHITE, opacity)
-				var progress := 1.0 - infected.cooldown / Infected.COOLDOWN
+				var progress := (
+					1.0
+					- maxf(
+						infected.cooldown / Infected.COOLDOWN, actions.recovery / Actions.DURATION
+					)
+				)
 				draw_arc(p, radius, -PI / 2, TAU * progress - PI / 2, 48, tint, 4, true)
 				var fs := roundi(radius * .44)
 				var w := FONT.get_string_size("SHOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -458,7 +530,7 @@ func _objective() -> void:
 	if prefs.stats and not _stats.is_empty():
 		draw_rect(Rect2(48, 158, 459, 38), INK)
 		_text(Vector2(60, 185), _stats, 20)
-	if infected.target:
+	if infected.target or actions.recovery > 0:
 		return
 	if notice != "" or prompt != "":
 		var info := notice if notice != "" else prompt

@@ -326,7 +326,7 @@ func _check_balance() -> void:
 		clinics
 	)
 	_expect(
-		total >= 215 and total <= 300 and maximum == 1 and clinics in range(270, 384),
+		total in range(140, 201) and maximum == 1 and clinics == 500,
 		"Scarce supplies and medicine in the right places"
 	)
 	var empty := 0
