@@ -91,8 +91,8 @@ func _container() -> bool:
 	return key != "" and run.opened.has(key)
 
 
-func _chest() -> bool:
-	return _container() and run.camps.has(key) and run.camps[key][0] == "chest"
+func _storage() -> bool:
+	return _container() and run.storage_limit(key) > 0
 
 
 func _finish(text: String) -> void:
@@ -158,9 +158,9 @@ func _left_tap(p: Vector2) -> void:
 		inspected = ""
 		if p.x < 94:
 			inspected = item
-		elif _chest():
+		elif _storage():
 			var n := run.store(key, item, run.bag[item])
-			_finish("Stored × %d" % n if n else "Chest full")
+			_finish("Stored × %d" % n if n else "Storage full")
 		elif meta[4] == Survivor.CAMP:
 			placing.emit(item, 0)
 		elif meta[4] == Survivor.MATERIAL:
@@ -184,10 +184,10 @@ func _inspect_tap(p: Vector2) -> void:
 			return
 		if _pair(i, 378).has_point(p) and run.bag.has(inspected):
 			var count: int = 1 if i == 0 else run.bag[inspected]
-			if _chest():
+			if _storage():
 				var n := run.store(key, inspected, count)
 				inspected = ""
-				_finish("Stored × %d" % n if n else "Chest full")
+				_finish("Stored × %d" % n if n else "Storage full")
 			else:
 				placing.emit(inspected, count)
 			return
@@ -200,9 +200,9 @@ func _container_tap(p: Vector2) -> void:
 		return
 	if ALL.has_point(p):
 		if options.is_empty():
-			if _chest() and run.pack_up(key):
+			if run.camps.has(key) and run.pack_up(key):
 				_finish("Chest packed")
-			elif _chest():
+			elif run.camps.has(key):
 				message = "Make room in your backpack"
 			return
 		var n := 0
@@ -344,7 +344,7 @@ func _left_page() -> void:
 		_rows(options, false)
 	_pager(options.size(), false)
 	var hint := "Tap icon for details   /   Tap row to use"
-	if _chest():
+	if _storage():
 		hint = "Tap a row to store   /   Tap icon to split"
 	_text(Vector2(23, 615), message if message else hint, 22, GOLD if message else MUTED)
 
@@ -354,14 +354,18 @@ func _storage_page() -> void:
 	var options := _list(true)
 	other_page = clampi(other_page, 0, maxi(0, ceili(options.size() / 4.0) - 1))
 	var title := "TAP A ROW TO TAKE A STACK"
-	if _chest():
-		title = "STORED    %.1f  /  48 KG" % (Survivor.mass(run.opened[key]) * .001)
+	if _storage():
+		title = (
+			"STORED    %.1f  /  %.0f KG"
+			% [Survivor.mass(run.opened[key]) * .001, run.storage_limit(key) * .001]
+		)
 	_text(Vector2(579, 95), title, 21, GOLD)
 	if options.is_empty():
 		_text(Vector2(580, 209), "Empty", 30, MUTED)
-		if _chest():
+		if _storage():
 			_text(Vector2(580, 257), "Tap a backpack item to store it here.", 23)
-			_box(ALL, "PACK UP EMPTY CHEST", SLATE, GOLD)
+			if run.camps.has(key):
+				_box(ALL, "PACK UP EMPTY CHEST", SLATE, GOLD)
 	else:
 		_rows(options, true)
 		_pager(options.size(), true)
@@ -388,7 +392,7 @@ func _rows(options: Array, take: bool) -> void:
 		if item in Survivor.CONDITION:
 			sub += "    %d durability" % Survivor.CONDITION[item]
 		_text(rect.position + Vector2(73, 52), sub, 17, MUTED)
-		var verb: String = "TAKE" if take else ("STORE" if _chest() else meta[1].to_upper())
+		var verb: String = "TAKE" if take else ("STORE" if _storage() else meta[1].to_upper())
 		_text(rect.position + Vector2(387, 40), verb + "  ›", 20, color)
 
 
@@ -427,7 +431,7 @@ func _inspect_page() -> void:
 			if meta[4] == Survivor.FOOD:
 				var title := "UNBIND" if run.quick[i] == inspected else "QUICK"
 				_box(_pair(i, 294), title + "   %d" % (i + 1), SLATE, MOSS)
-			var verb := "STORE" if _chest() else "DROP"
+			var verb := "STORE" if _storage() else "DROP"
 			_box(_pair(i, 378), verb + ("   ONE" if i == 0 else "   STACK"), SLATE, GOLD)
 	_box(ACTION, "BACK", SLATE)
 

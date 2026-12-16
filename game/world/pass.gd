@@ -162,6 +162,7 @@ func _station() -> void:
 		luminous.box(Vector3(x, 4.03, -5), Vector3(.19, .055, 4.83), GLOW)
 		for z in [-3.3, -6.7]:
 			_solid(Vector3(x, .94, z), Vector3(.79, 1.6, .57), RED)
+			solids.get_child(-1).set_meta("field", "pump%d,%d/Fuel" % [x, z])
 			props.box(Vector3(x, 1.56, z), Vector3(.86, .68, .61), IVORY)
 			props.box(Vector3(x, 1.6, z + .317), Vector3(.66, .32, .04), DARK)
 			_sign("8.8.8", Vector3(x, 1.63, z + .35), .13, GLOW)
@@ -186,7 +187,7 @@ func _station() -> void:
 	_sign("FUEL", p + basis.z * .23, 1.05, Color("ffeba7"), angle)
 	_sign("LAST  MILE", p + basis.z * .23 + Vector3.DOWN * .79, .24, Color("ffdda3"), angle)
 	props.box(p + Vector3.DOWN * 1.97, Vector3(2.28, 1.24, .24), STEEL, basis)
-	_sign("NO GAS", p + basis.z * .145 + Vector3.DOWN * 1.93, .47, IVORY, angle)
+	_sign("DIESEL", p + basis.z * .145 + Vector3.DOWN * 1.93, .47, IVORY, angle)
 
 
 func _water_tower() -> void:

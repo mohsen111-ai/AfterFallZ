@@ -1,5 +1,9 @@
 extends Node3D
 
+const Drive = preload("res://motor/drive.gd")
+const Garage = preload("res://motor/garage.gd")
+const Service = preload("res://ui/service.gd")
+const RoadHUD = preload("res://ui/road_hud.gd")
 const Camp = preload("res://world/camp.gd")
 const PassScene = preload("res://world/pass.gd")
 const Walker = preload("res://player/walker.gd")
@@ -14,6 +18,9 @@ const Actions = preload("res://player/actions.gd")
 const Infected = preload("res://world/infected.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 
+var drive := Drive.new()
+var service := Service.new()
+var road := RoadHUD.new()
 var run := Survivor.new()
 var camp := Camp.new()
 var pack := Pack.new()
@@ -37,9 +44,11 @@ var prefs := {
 	"volume": .8,
 	"opacity": .75,
 	"scale": 1.0,
-	"layout": {}
+	"layout": {},
+	"driving_layout": {}
 }
 
+var _engine_noise := 0.0
 var _autosave := 0.0
 var _settle_legacy := false
 var _focused := ""
@@ -53,6 +62,7 @@ func _ready() -> void:
 	add_child(camp)
 	camp.reset(run)
 	add_child(walker)
+	add_child(drive)
 	add_child(infected)
 	walker.camera.add_child(actions)
 	actions.notice.connect(_notify)
@@ -68,6 +78,13 @@ func _ready() -> void:
 	hud.infected = infected
 	hud.prefs = prefs
 	add_child(hud)
+	road.prefs = prefs
+	road.drive = drive
+	add_child(road)
+	add_child(service)
+	road.command.connect(_motoring)
+	service.command.connect(_motoring)
+	service.changed.connect(_service_changed)
 	add_child(menu)
 	add_child(pack)
 	pack.closed.connect(_back)
@@ -102,9 +119,10 @@ func _load_settings() -> void:
 	prefs.brightness = clampf(prefs.brightness, .75, 1.5)
 	prefs.volume = clampf(prefs.volume, 0, 1)
 	prefs.opacity = clampf(prefs.opacity, .3, 1)
-	for key in prefs.layout.keys():
-		if not prefs.layout[key] is Vector2:
-			prefs.layout.erase(key)
+	for layout in [prefs.layout, prefs.driving_layout]:
+		for key in layout.keys():
+			if not layout[key] is Vector2 or not layout[key].is_finite():
+				layout.erase(key)
 
 
 func _save_settings() -> void:
@@ -163,17 +181,25 @@ func _show(next: String) -> void:
 		hud.placing = false
 	if next != "pack":
 		pack.hide()
+	if next != "service":
+		service.dismiss()
 	state = next
+	var driving := run.garage.driver >= 0
+	road.reset()
+	road.editing = state == "driving_layout"
+	road.visible = road.editing or (state == "play" and driving)
+	drive.audio(state == "play" and driving)
 	infected.pause_audio(state != "play")
 	actions.pause_audio(state != "play")
 	sound.pause_encounters(state != "play")
 	hud.clear_input()
-	walker.set_physics_process(state == "play")
-	walker.set_process(state == "play")
+	walker.set_physics_process(state == "play" and not driving)
+	walker.set_process(state == "play" and not driving)
 	hud.editing = state == "layout"
-	hud.visible = state in ["layout", "play"]
+	hud.visible = state == "layout" or (state == "play" and not driving)
 	menu.open(state, prefs)
 	if state == "title":
+		drive.lamp.hide()
 		infected.reset()
 		actions.reset()
 		walker.torch.visible = false
@@ -181,7 +207,10 @@ func _show(next: String) -> void:
 		district.landscape.follow(vista.position, true)
 		vista.make_current()
 	elif state == "play":
-		walker.camera.make_current()
+		if driving:
+			drive.camera.make_current()
+		else:
+			walker.camera.make_current()
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = (
 			Input.MOUSE_MODE_CAPTURED if state == "play" else Input.MOUSE_MODE_VISIBLE
@@ -216,6 +245,8 @@ func _begin(resume: bool) -> void:
 	Relief.tick_water(0, true)
 	infected.reset()
 	run = candidate
+	road.run = run
+	walker.collision_layer = 1
 	camp.reset(run)
 	actions.reset()
 	infected.run = run
@@ -233,6 +264,12 @@ func _begin(resume: bool) -> void:
 		walker.set_crouch(run.crouched)
 		walker.rotation.y = run.angles.x
 		walker.camera.rotation = Vector3(run.angles.y, run.angles.x, 0)
+	var fleet := district.landscape.fleet
+	fleet.reset(run.garage, walker.position)
+	drive.reset(fleet)
+	if run.garage.driver >= 0:
+		_settle_legacy = false
+		drive.enter(run.garage.driver, walker)
 	district.landscape.follow(walker.position, true)
 	camp.sync(walker.position)
 	hud.completed = run.panels
@@ -295,8 +332,41 @@ func _command(action: String) -> void:
 				_show("play")
 				return
 			_show("title")
-		"pause", "layout", "credits", "confirm":
+		"pause", "layout", "driving_layout", "credits", "confirm":
 			_show(action)
+
+
+func _service_changed(appearance: bool) -> void:
+	if appearance:
+		district.landscape.fleet.refresh(service.id)
+	_save_run()
+
+
+func _motoring(action: String) -> void:
+	if action == "pause":
+		_show("pause")
+	elif action == "back":
+		_back()
+	elif action == "lights":
+		run.garage.lights = not run.garage.lights
+	elif action == "cargo":
+		var key := Garage.cargo_key(service.id)
+		if not run.opened.has(key):
+			run.opened[key] = {}
+		_open_pack(key)
+	elif action == "drive" and state == "service" and run.garage.fault(service.id).is_empty():
+		actions.reset()
+		_focused = ""
+		drive.enter(service.id, walker)
+		_show("play")
+		_save_run()
+	elif action == "exit" and run.garage.driver >= 0:
+		var message := drive.leave(walker)
+		if message != "":
+			road.notify(message)
+		else:
+			_show("play")
+			_save_run()
 
 
 func _use_focus() -> void:
@@ -310,6 +380,13 @@ func _use_focus() -> void:
 			_focused = ""
 			_notify("Placed")
 			_save_run()
+	elif _focused.begins_with("vehicle/"):
+		_snapshot()
+		_show("service")
+		service.open(run, _focused.get_slice("/", 1).to_int())
+	elif _focused.begins_with("pump"):
+		_notify(run.gather(_focused, "fuel", 1))
+		_save_run()
 	elif _focused.begins_with("g"):
 		var item := _focused.get_slice("/", 1)
 		if item in Camp.YIELDS:
@@ -365,6 +442,8 @@ func _open_pack(key: String) -> void:
 
 
 func _notify(message: String) -> void:
+	if road.visible and not road.editing:
+		road.notify(message)
 	hud.notice = message
 	_notice_time = 2.75
 	hud.queue_redraw()
@@ -392,7 +471,7 @@ func _process(delta: float) -> void:
 	weather.tick(
 		delta,
 		run.hours,
-		walker.camera.global_position,
+		drive.camera.global_position if road.visible else walker.camera.global_position,
 		inside,
 		prefs.brightness,
 		hud.completed == 3
@@ -402,11 +481,24 @@ func _process(delta: float) -> void:
 	)
 	hud.conditions = weather.forecast
 	_discover(flat)
+	if road.visible and prefs.stats:
+		hud._measure(Time.get_ticks_usec())
+		road.stats = hud._stats
 	if run.advance(delta, walker.running, speed > .35):
+		if road.visible:
+			var id := run.garage.driver
+			run.garage.driver = -1
+			run.garage.lights = false
+			walker.collision_layer = 1
+			district.landscape.fleet.refresh(id)
+			drive.reset(district.landscape.fleet)
+			_show("play")
 		walker.reset()
 		infected.reset()
 		actions.reset()
 		district.landscape.follow(walker.position, true)
+		# A parked vehicle may occupy the original spawn.
+		walker.settle_legacy_position()
 		camp.cancel()
 		hud.placing = false
 		run.healing = 0
@@ -445,7 +537,15 @@ func _update_goal() -> void:
 		prompt = ("EMPTY" if empty else "SEARCH") + "    /    " + _focused.get_slice("/", 1)
 		if _focused.begins_with("rest/") or _focused.ends_with("/Read note"):
 			prompt = _focused.get_slice("/", 1)
-		if _focused.begins_with("g"):
+		if _focused.begins_with("vehicle/"):
+			prompt = "VEHICLE    /    " + Garage.name_of(_focused.get_slice("/", 1).to_int())
+		elif _focused.begins_with("pump"):
+			prompt = (
+				"COLLECT    /    Fuel can · 5 L"
+				if run.harvested.get(_focused, 0.0) <= run.hours
+				else "DEPLETED    /    Fuel can"
+			)
+		elif _focused.begins_with("g"):
 			var item := _focused.get_slice("/", 1)
 			if item in Camp.YIELDS:
 				var caption := "COLLECT" if item == "raw" else "GATHER"
@@ -496,6 +596,14 @@ func _update_goal() -> void:
 
 func _physics_process(delta: float) -> void:
 	if state == "play":
+		if road.visible:
+			drive.tick(delta, road.controls(), road.braking(), walker)
+			infected.tick(delta, walker, district.weather.daylight)
+			_engine_noise -= delta
+			if _engine_noise <= 0 and drive.motor.playing:
+				infected.noise(walker.position, 17 + absf(drive.speed) * 1.5)
+				_engine_noise = .45
+			return
 		if _settle_legacy:
 			walker.settle_legacy_position()
 			_settle_legacy = false
@@ -538,7 +646,7 @@ func _back() -> void:
 			_show("pause")
 		"confirm":
 			_show("title")
-		"pack":
+		"pack", "service":
 			camp.sync(walker.position, true)
 			_focused = ""
 			_save_run()
@@ -549,7 +657,7 @@ func _back() -> void:
 		"settings":
 			_save_settings()
 			_show(settings_from)
-		"layout", "credits":
+		"layout", "driving_layout", "credits":
 			_save_settings()
 			_show("settings")
 		"title":
@@ -572,7 +680,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if state == "play":
 				_show("pause")
-			elif state == "pack":
+			elif state in ["pack", "service"]:
 				_save_run()
 			_save_settings()
 			AudioServer.set_bus_mute(0, true)

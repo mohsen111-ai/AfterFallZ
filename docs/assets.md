@@ -112,6 +112,12 @@ Regenerate the arm from the repository root with Blender 4.3.2 using `blender -b
 
 The [camp models](../game/world/camp_models.gd) reuse the CC0 Kenney meshes already listed under [district models](#district-models-in-020), including the table, radio, mug, logs, rocks and storage box. AfterFallZ adds the chest, dropped pack, fabric rolls, metal pieces, worktable details, fire ring, [animated flames and sparks](../game/world/campfire.gdshader), and [inventory icons](../game/ui/pack_art.gd). The existing infected rig and animation clips are reused with distance-based playback and new movement blending. No third-party files or additional licenses were added in this version.
 
+### 0.5.0 drivable vehicles
+
+The four models remain adaptations of [Daniel Zhabotinsky’s vehicles](#022-district-additions), with the original source links and **CC BY 4.0** terms above. After the original bake, run `python3 tools/mark_wheels.py` from the root to add a wheel mask to the GLBs. The script uses the Python standard library. It marks complete connected surfaces in the first UV channel and preserves the credits embedded in each file.
+
+The [driving shader](../game/motor/wheels.gdshader) rotates wheels, steers the front pair, raises the trail kit and lights the existing lens clusters. [Accessory geometry](../game/motor/fittings.gd), service and driving controls, and the [synthesized engine loop](../game/motor/drive.gd) are original AfterFallZ work. No extra sound packs, plug-ins, purchases or third-party terms were added.
+
 ## Candidate library
 
 The full shortlist follows. Except for the assets documented above, these remain candidates pending availability, license, price, commercial use, modification, redistribution and compatibility checks. Keep restricted originals out of Git and build artifacts. Verify the exact free edition before each import.

@@ -14,6 +14,7 @@ const RADIUS := 2
 const GRASS := [Color("95874e"), Color("727544"), Color("796c3d")]
 const PINES := [Color("30463d"), Color("43533b"), Color("33433e")]
 
+var fleet := Vehicles.new()
 var rng := RandomNumberGenerator.new()
 var ground := Geometry.new()
 var active := {}
@@ -29,6 +30,7 @@ var _trunk := CylinderShape3D.new()
 
 
 func _ready() -> void:
+	add_child(fleet)
 	rng.seed = 4601
 	_trunk.radius = .22
 	_trunk.height = 3.4
@@ -67,6 +69,7 @@ func follow(p: Vector3, immediate := false) -> void:
 			current.y = _last.y
 	if current != _last:
 		_last = current
+		fleet.sync(current)
 		_queue.clear()
 		var keep := {}
 		for x in range(-RADIUS, RADIUS + 1):
@@ -122,7 +125,6 @@ func _fill(key: Vector2i) -> void:
 func _build_sites(cell: Node3D, key: Vector2i, start: Vector2, clearings: Array[Vector2]) -> void:
 	Sites.new().build(cell, key)
 	Fallen.outdoors(cell, key)
-	Vehicles.populate(cell, key)
 	_boundary(cell, key)
 	for lot in Atlas.LOTS:
 		var spot := Vector3(lot[0], 0, lot[1])

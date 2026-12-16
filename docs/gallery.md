@@ -1,4 +1,28 @@
-# AfterFallZ 0.4.0 · Crafting and camp
+# AfterFallZ 0.5.0 · Vehicles
+
+![Conquer pickup approaching Alder Creek on Highway 17](gallery/v50-drive.webp)
+
+At Mercy Pass, walk to the blue-green pickup, tap the interaction button and choose **Drive**. Hold Gas and steer with the arrows. Swipe to look around. Brake to a stop before tapping Exit.
+
+| Doutrive ’78 | Bokaroo ’67 with trail accessories |
+|---|---|
+| ![Doutrive passing the Mercy Pass service shop](gallery/v50-doutrive.webp) | ![Bokaroo with trail kit, roof storage and brush guard](gallery/v50-bokaroo.webp) |
+
+| Inspect and repair | Salvage or replace parts |
+|---|---|
+| ![Vehicle condition and a rotating pickup preview](gallery/v50-service.webp) | ![Seven components with remove and fit buttons](gallery/v50-parts.webp) |
+
+| Fit upgrades | Stow supplies |
+|---|---|
+| ![Pickup fitted with a roof rack, brush guard, light bar and armor](gallery/v50-upgrade.webp) | ![Supplies in the expanded 68 kg cargo space](gallery/v50-cargo.webp) |
+
+| Shvan ’92 at night | Driving layout editor |
+|---|---|
+| ![Van headlights on the road to town](gallery/v50-lights.webp) | ![Independent controls for steering, pedals, lights and exit](gallery/v50-layout.webp) |
+
+Captured on desktop in Godot 4.6.3 with the Mobile renderer, High settings and touch controls. The [capture script](../tests/vehicle_gallery.gd) stages the vehicles, speeds, inventory and time for comparison. See the [driving guide](../README.md#your-first-drive) for starting conditions and the [asset register](assets.md#022-district-additions) for Daniel Zhabotinsky’s CC BY 4.0 models and modifications.
+
+## AfterFallZ 0.4.0 · Crafting and camp
 
 ![Campfire and storage chest at Lake Gray after dusk](gallery/v40-both.webp)
 

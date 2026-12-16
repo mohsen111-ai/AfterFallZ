@@ -33,3 +33,8 @@ if grep -E '^(SCRIPT )?ERROR:|^FAIL:' "$test_dir/crafting.log"; then
     exit 1
 fi
 grep -q 'Crafting checks complete: 0 failed' "$test_dir/crafting.log"
+timeout 90 godot --headless "${project[@]}" --fixed-fps 60 --script "$PWD/tests/vehicles.gd" 2>&1 | tee "$test_dir/vehicles.log"
+if grep -E '^(SCRIPT )?ERROR:|^FAIL:' "$test_dir/vehicles.log"; then
+    exit 1
+fi
+grep -q 'Vehicle checks complete: 0 failed' "$test_dir/vehicles.log"

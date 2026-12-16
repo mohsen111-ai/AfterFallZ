@@ -340,6 +340,8 @@ func _field_checks() -> void:
 	)
 	await _visit(Vector3(8, .03, 9.35), Vector3(8, .68, 6.7))
 	_tap(game.hud.center("use"))
+	_tap(game.service._offset() + game.service.SALVAGE.get_center())
+	_tap(game.service._offset() + game.service.LEAVE.get_center())
 	_check(run.bag.get("scrap") == 2, "Salvage the abandoned pickup at Mercy Pass")
 	await _visit(Vector3(-14.88, .025, -47.0), Vector3(-14.88, .48, -49.33))
 	_tap(game.hud.center("use"))

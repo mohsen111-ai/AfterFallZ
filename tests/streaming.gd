@@ -130,13 +130,11 @@ func _check() -> void:
 					_check_shadow(person)
 					people += 1
 					outfits[person.get_meta("fallen")] = true
-			for site in district_cell.get_children():
-				if (
-					site is MultiMeshInstance3D
-					and site.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				):
-					species[site.multimesh.mesh] = true
-				if site.name in land.Vehicles.FLEET:
+			for id in land.fleet.garage.cars.size():
+				var record: Dictionary = land.fleet.garage.cars[id]
+				if Atlas.cell_at(record.pos) == key:
+					_require(land.fleet.active.has(id), "Vehicle streams into its current cell")
+					var site: StaticBody3D = land.fleet.active[id]
 					var meshes = site.find_children("*", "MeshInstance3D", true, false)
 					meshes = meshes.filter(
 						func(node):
@@ -154,7 +152,13 @@ func _check() -> void:
 						meshes.size() == 1 and meshes[0].mesh.get_aabb().size.z > 3.7,
 						"Vehicle has a full size mesh"
 					)
-					fleet[site.name] = true
+					fleet[land.fleet.Garage.name_of(id)] = true
+			for site in district_cell.get_children():
+				if (
+					site is MultiMeshInstance3D
+					and site.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				):
+					species[site.multimesh.mesh] = true
 				if site.has_meta("style"):
 					styles[site.get_meta("style")] = true
 				if not site.has_meta("lot"):

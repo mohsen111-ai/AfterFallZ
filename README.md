@@ -1,8 +1,8 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.4.0** adds gathering, 12 crafting recipes, wearable equipment, quick slots and persistent camps. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.5.0** makes eight vehicles drivable and adds repairs, fuel, cargo and six upgrades. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[View the camp, crafting screens and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
+[View the vehicles, workshop screens and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
@@ -10,7 +10,40 @@ Start at the roadside stop on Highway 17. Follow the diamond to the three electr
 
 The **1 × 1 km** district has 36 enterable buildings, including six stripped houses, plus eight tent camps. Look for the crash site between the red house and Alder Creek. Read the driver’s log by the bus, follow the river west of town or look northeast for the Relay 6 antenna. Places appear on your map as you discover them. The flooded farmhouse, deserted camp and old relay have more notes and supplies. There are fallen survivors in town and some homes, and dead animals in the woods.
 
-Walk through the shallows and swim automatically in the river channel or Lake Gray. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. The Conquer, Doutrive, Shvan and Bokaroo are static scenery. Forty fallen survivors use sixteen pose and outfit combinations. Six home exteriors share the same ground-floor footprint. The boarded loft is inaccessible. Living survivors and larger hordes are planned.
+Walk through the shallows and swim automatically in the river channel or Lake Gray. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. Look for the Conquer, Doutrive, Shvan and Bokaroo along the roads. The bus and ambulance remain scenery. Forty fallen survivors use sixteen pose and outfit combinations. Six home exteriors share the same ground-floor footprint. The boarded loft is inaccessible. Living survivors and larger hordes are planned.
+
+### Your first drive
+
+Walk to the blue-green pickup at the Mercy Pass gas station. Aim at its side, tap the interaction button and choose **Drive**. The Conquer starts with six litres in a 20 L tank. You can leave before powering the tower. Once you inspect a vehicle the map shows a blue car at its last parked position.
+
+| Action | Touch | Desktop |
+|---|---|---|
+| Inspect and enter | Aim at a vehicle, tap interact, then Drive | E, then E |
+| Accelerate or reverse | Hold Gas or Rev | W or S |
+| Steer | Hold the left or right arrow while moving | A or D |
+| Brake | Hold Brake | Space |
+| Look around | Drag outside the buttons | Move the mouse |
+| Toggle headlights | Light | F |
+| Get out | Brake to a stop, then tap Exit | Space, then E |
+
+Use **Settings → Driving Layout** to move the driving buttons separately from the walking controls. Size, opacity and sensitivity apply to both. Set a map pin before driving for direction and distance. The chase camera follows turns and returns behind the vehicle after a swipe. The engine attracts nearby infected. Hitting obstacles at speed damages the vehicle. Avoid deep water and steep hills.
+
+| Model | Cargo | First local vehicle |
+|---|---:|---|
+| Conquer ’89 | 44 kg | Ready at Mercy Pass |
+| Doutrive ’78 | 32 kg | Across the road with a broken battery |
+| Bokaroo ’67 | 28 kg | Near the convoy with damaged tires |
+| Shvan ’92 | 64 kg | In Alder Creek with an empty tank |
+
+### Fuel, repairs and customization
+
+- **Fuel.** On foot, collect a 5 L can at a red pump. Each pump replenishes after 24 in-game hours. Use the **+5 L** button with space for a full can. After all three power panels are active, a vehicle within 13 m of the pump island can refill directly with **Pump**.
+- **Service.** Use **Salvage** to gather two scrap once a day per vehicle. Craft and equip a tool kit. Each repair costs one tool use and one scrap and restores up to 50 points. Check the engine, battery, wheels, transmission, radiator, tank and body. All seven must work. A weak radiator increases engine wear, a damaged tank wastes fuel and worn drivetrain parts reduce speed.
+- **Parts.** Remove a part at 75% or higher to take a serviceable spare. Removing a tank requires it to be empty. Fit a spare to a vehicle with a missing component or one below 75%. Each operation uses a tool charge. Replacement parts install at 75% and replace the old part. Wheel condition represents the whole set.
+- **Upgrades.** Tap the vehicle preview to rotate it. A roof rack adds 24 kg. A brush guard and armor reduce damage. The trail kit improves off-road handling and economy. A light bar adds range at the cost of battery life. A spare tire covers one flat. The screen shows scrap costs and speed penalties. Fitting or removing an upgrade uses one tool charge. Unload excess cargo before removing the rack.
+- **Cargo.** Tap a backpack row to stow a stack and a cargo row to take it. Contents stay with that vehicle. Continue restores parked locations, mileage, fuel, condition and fitted accessories. A save made while driving returns you to the seat at rest.
+
+Driving currently uses an exterior camera and a simplified model of steering, terrain contact and collisions. Cabin interiors, detailed suspension and assembling a vehicle from scratch in a player garage remain future work.
 
 ### Make your first camp
 
@@ -68,11 +101,11 @@ At rest, hunger and thirst increase at 12% of the walking rate. Sprinting uses 1
 
 Food and water decline during play. An empty meter costs health. Eat beans or oat bars, drink water or juice, and use bandages to heal. A field dressing made from one cloth and two greens restores 20 health immediately, then 25 more over ten seconds. If you collapse, you wake at Mercy Pass with reduced vitals and keep your supplies. The backpack pauses time.
 
-**Continue** restores the single local save. Progress is saved every 30 seconds of play, after changes to supplies, on restoring a panel, on pause and when leaving play. Pause → Save Game makes a manual save. New Game asks before replacing the current run. A backup can recover an interrupted write. Settings and touch layout persist separately. Earlier saves through 0.3.2 retain inventory, opened containers, progress and settings. The new save format also records gear wear, quick slots, ongoing healing, harvest timers, dropped stacks, stations, fuel and chest contents. The new terrain raises old positions above hills and moves a blocked spawn to a nearby opening. The new supply limits apply to fresh searches. Supplies in a backpack or a previously opened container keep their old quantities. Six stripped homes no longer have searchable furniture.
+**Continue** restores the single local save. Progress is saved every 30 seconds of play, after changes to supplies, on restoring a panel, on pause and when leaving play. Pause → Save Game makes a manual save. New Game asks before replacing the current run. A backup can recover an interrupted write. Settings and touch layout persist separately. Earlier saves through 0.4.0 retain inventory, opened containers, progress and settings. The new save format also records gear wear, quick slots, ongoing healing, harvest timers, dropped stacks, stations, fuel and chest contents. The new terrain raises old positions above hills and moves a blocked spawn to a nearby opening. The new supply limits apply to fresh searches. Supplies in a backpack or a previously opened container keep their old quantities. Six stripped homes no longer have searchable furniture.
 
 ### Streaming
 
-The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. Player-built props and dropped items load in a separate 3 × 3 neighborhood. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
+The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props and dropped items load in a separate 3 × 3 neighborhood. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
 
 ### Performance
 
@@ -91,6 +124,8 @@ The UI stays at the screen resolution. Medium and High use one shadow map with a
 Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line checks, put the standard editor on PATH as `godot`. Run `tools/test.sh` for headless integration tests in an isolated profile. The tests exercise spawning, simultaneous touch input, pause and resume, physical traversal of the route, interactions, layout editing, camera response, surface audio, performance diagnostics and preference reload. They also test real touch events for the backpack, persistence after reloading the scene, survival, backup recovery and streaming over the full district. The tests cover 500 loot seeds, save migration, obstructed spawns, sleep, weather, notes, wading and bridge decks. Run `tests/gallery.gd` the same way as the render probe below to regenerate the gallery in AFZ_REPORT. The grid sweep checks entrances, container keys, marked rewards and the clearance of both endpoints and the path of each patrol. The encounter tests cover touch strikes, distractions, group alerts, cover, glove wear, saving, migration and reuse of the six bodies.
 
 The crafting tests cover full backpacks, partial transfers, equipment wear, healing, gathering from the district, station requirements, fire fuel, blocked placement, indoor storage, dropped items and loading an older save. Run `tests/camp_gallery.gd` using the same settings as the render probe with an empty, disposable profile and an existing AFZ_REPORT directory for the 0.4.0 screens.
+
+The vehicle tests cover driving all four models with simulated touch, part exchange, repairs, fuel consumption, upgrades, storage, collisions, terrain limits, bridge crossings, streaming, custom controls, pause and save migration. Use `tests/vehicle_gallery.gd` with the same isolated profile setup and `--fixed-fps 60` to reproduce the 0.5.0 screenshots.
 
 For a repeatable geometry comparison, run `XDG_DATA_HOME="$(mktemp -d)" godot --path game --script "$PWD/tests/render_probe.gd"` with a graphical display after import. The probe samples nine camera views on High. Set AFZ_REPORT to an existing directory to save the corresponding images. Use the same viewport size and renderer across builds. The probe measures geometry and draw calls. Measure frame rate on the phone.
 
@@ -114,8 +149,9 @@ A separate test covers ten cloudy views near the first house, the forest, town a
 | 0.3.1 | 70,992 | 20,816 | 24,114 | 68.0 |
 | 0.3.2 | 72,231 | 22,509 | 26,018 | 69.0 |
 | 0.4.0 | 72,436 | 22,690 | 26,199 | 69.3 |
+| 0.5.0 | 72,436 | 22,690 | 26,199 | 69.3 |
 
-Run `tests/district_probe.gd` in place of `tests/render_probe.gd` above with `AFZ_QUALITY=MEDIUM` or `AFZ_QUALITY=HIGH`. Use separate AFZ_REPORT directories to keep both sets of images. These counts measure rendering work in the original ten views before placing a camp. Android frame rates still need a device test.
+Run `tests/district_probe.gd` in place of `tests/render_probe.gd` above with `AFZ_QUALITY=MEDIUM` or `AFZ_QUALITY=HIGH`. Use separate AFZ_REPORT directories to keep both sets of images. These counts measure rendering work in the original ten views on foot with parked vehicles, before placing a camp. The driving camera, moving wheels, headlights and upgrades need separate device profiling. Android frame rates still need a device test.
 
 For the ARM64 preview APK, install matching Android export templates, OpenJDK 17 or later and Android SDK platform-tools and build-tools 36.0.0. Set JAVA_HOME and ANDROID_HOME, then run `tools/android.sh`. Use the Godot editor's Android paths if existing editor settings point elsewhere. The script verifies signing, alignment, package identity, architecture, offline permissions and notices. It tests the packaged Godot resources on the host before publishing `build/AfterFallZ.apk`. Device testing is still required.
 
@@ -127,7 +163,7 @@ The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The e
 
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
 
-### Phase 4 device checks
+### Phase 5 device checks
 
 Compare both presets against the [wall and pine views](docs/gallery.md). Walk around both sides of the first house, check the walls from inside and look up from directly beneath a pine. Watch for gaps and abrupt changes in tree detail as you approach the forest.
 
@@ -142,6 +178,9 @@ Compare both presets against the [wall and pine views](docs/gallery.md). Walk ar
 8. Make a campfire, collect water and boil it. Compare diagnostics with and without a lit camp at night. Check placement, cancellation and quick slots with a saved custom control layout.
 9. Put supplies in a chest in the red house. Walk to Lake Gray, save, relaunch and return. Verify the contents, fuel and equipment durability.
 
+10. Accelerate and steer with two fingers while orbiting with a third. Check pedal placement, reverse, braking and exits. Pause mid-turn and resume. Try each vehicle near the station and on a long drive across a bridge.
+11. Compare night driving with and without the light bar. Record diagnostics during the drive, after crossing into town and after 30 minutes. Confirm cargo, parts, fuel and parked locations after closing and reopening the app.
+
 ## Project direction
 
-The final world remains **8 × 8 km**. Later milestones expand survival, persistent interiors, looting and crafting and introduce modular building, drivable vehicles, living wildlife, more weather, additional infected and hordes, factions, companions, adult relationships, settlements, RPG progression, configurable Sandbox and a branching Story campaign with continued play. The [asset register](docs/assets.md) preserves the original candidates and documents what shipped. The development budget is $0.
+The final world remains **8 × 8 km**. Later milestones expand survival, persistent interiors, looting and crafting and introduce modular building, vehicle assembly, living wildlife, more weather, additional infected and hordes, factions, companions, adult relationships, settlements, RPG progression, configurable Sandbox and a branching Story campaign with continued play. The [asset register](docs/assets.md) preserves the original candidates and documents what shipped. The development budget is $0.

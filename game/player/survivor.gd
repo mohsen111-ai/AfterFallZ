@@ -1,6 +1,7 @@
 ## All lasting state of one expedition. No references to streamed nodes.
 extends "res://player/kit.gd"
 
+const Garage = preload("res://motor/garage.gd")
 const Atlas = preload("res://world/atlas.gd")
 const LABELS := ["Health", "Food", "Water"]
 const POOLS := {
@@ -13,7 +14,7 @@ const POOLS := {
 }
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
-const VERSION := 5
+const VERSION := 6
 const FIELD_POOLS := {
 	"Nightstand": ["cloth", "cloth", "bar"],
 	"Writing desk": ["scrap", "bar"],
@@ -34,6 +35,7 @@ const SPECIAL := {
 const HOME_SLOTS := [
 	"Nightstand", "Refrigerator", "Refrigerator", "Kitchen drawers", "Writing desk", "Supply crate"
 ]
+var garage := Garage.new()
 var needs_settle := false
 var hours := 17.0
 var discovered: Dictionary = {}
@@ -150,10 +152,21 @@ func collect(key: String, item: String) -> int:
 	return count
 
 
+func storage_limit(key: String) -> int:
+	if camps.has(key) and camps[key][0] == "chest":
+		return CHEST_LOAD
+	if key.ends_with("/Cargo"):
+		for i in garage.cars.size():
+			if Garage.cargo_key(i) == key:
+				return garage.load_limit(i)
+	return 0
+
+
 func store(key: String, item: String, count: int) -> int:
-	if not camps.has(key) or camps[key][0] != "chest":
+	var limit := storage_limit(key)
+	if limit == 0 or not opened.has(key):
 		return 0
-	return transfer(bag, opened[key], item, count, CHEST_LOAD)
+	return transfer(bag, opened[key], item, count, limit)
 
 
 func use(item: String) -> bool:
@@ -240,6 +253,9 @@ func save() -> bool:
 			harvested.erase(key)
 	var data := {
 		"version": VERSION,
+		"cars": garage.cars,
+		"driver": garage.driver,
+		"headlights": garage.lights,
 		"equipped": equipped,
 		"quick": quick,
 		"healing": healing,
@@ -288,6 +304,11 @@ func restore() -> bool:
 	if data.is_empty():
 		return false
 	needs_settle = data.version < VERSION
+	garage = Garage.new()
+	if data.version >= 6:
+		garage.cars = data.cars
+		garage.driver = data.driver
+		garage.lights = data.headlights
 	equipped = data.get("equipped", {"coat": 0, "vest": 0, "ruck": 0, "tools": 0})
 	quick = data.get("quick", ["", ""])
 	healing = data.get("healing", 0.0)
@@ -340,7 +361,7 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, VERSION]:
+	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, 5, VERSION]:
 		return {}
 	if d.version >= 4:
 		if not d.get("gloves") is int or d.gloves < 0 or d.gloves > GLOVE_LIFE:
@@ -386,6 +407,8 @@ static func _read(path: String) -> Dictionary:
 	for key in d.opened:
 		if not key is String or not _valid_stack(d.opened[key]):
 			return {}
+	if d.version >= 6 and not Garage.valid(d):
+		return {}
 	if d.version >= 5 and not _valid_camp(d):
 		return {}
 	return d

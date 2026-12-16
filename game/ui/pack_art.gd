@@ -49,6 +49,19 @@ func _symbol(item: String, at: Vector2, color: Color) -> void:
 static func draw_symbol(canvas: CanvasItem, item: String, at: Vector2, color: Color) -> void:
 	var ink := Color("182428")
 	match item:
+		"fuel":
+			canvas.draw_rect(Rect2(at + Vector2(-13, -12), Vector2(28, 29)), RED)
+			canvas.draw_rect(Rect2(at + Vector2(-6, -18), Vector2(17, 9)), RED, false, 3)
+			canvas.draw_line(at + Vector2(-16, -15), at + Vector2(-9, -15), GOLD, 6)
+			for side in [-1, 1]:
+				canvas.draw_line(at + Vector2(side * 8, -6), at + Vector2(-side * 8, 11), PAPER, 2)
+		"motor", "gearbox", "panels", "tank", "tires", "radiator", "battery":
+			canvas.draw_circle(at, 17, SLATE)
+			for i in 8:
+				var v := Vector2.RIGHT.rotated(i * TAU / 8)
+				canvas.draw_line(at + v * 10, at + v * 18, color, 6)
+			canvas.draw_circle(at, 12, color, false, 6)
+			canvas.draw_circle(at, 4, GOLD)
 		"wood":
 			for i in 3:
 				var p := at + Vector2(0, i * 11 - 11)
@@ -247,6 +260,14 @@ func _map() -> void:
 		)
 		_text(p, district, 19)
 	_text(Vector2(1029, 139), "N", 22)
+	for car in run.garage.cars:
+		if car.seen:
+			var at := _project(Vector2(car.pos.x, car.pos.z))
+			draw_circle(at, 10, Color("102127"))
+			draw_rect(Rect2(at - Vector2(7, 2), Vector2(14, 5)), BLUE)
+			draw_rect(Rect2(at - Vector2(4, 5), Vector2(8, 4)), BLUE)
+			for side in [-1, 1]:
+				draw_circle(at + Vector2(4 * side, 4), 2, PAPER)
 	var here := _project(Vector2(run.position.x, run.position.z))
 	var arrow := PackedVector2Array()
 	for v in [Vector2(0, -13), Vector2(-8, 9), Vector2(0, 5), Vector2(8, 9)]:

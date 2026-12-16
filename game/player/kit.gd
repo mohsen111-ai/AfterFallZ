@@ -70,7 +70,42 @@ const ITEMS := {
 	"chest":
 	["Storage chest", "Place", Vector3.ZERO, 3200, CAMP, "Stores 48 kg indoors or outside."],
 	"bench":
-	["Worktable", "Place", Vector3.ZERO, 4300, CAMP, "Place on level ground to craft equipment."]
+	["Worktable", "Place", Vector3.ZERO, 4300, CAMP, "Place on level ground to craft equipment."],
+	"fuel":
+	[
+		"Fuel can · 5 L",
+		"Info",
+		Vector3.ZERO,
+		4000,
+		MATERIAL,
+		"Add fuel from the vehicle service screen."
+	],
+	"motor":
+	["Engine", "Info", Vector3.ZERO, 9600, MATERIAL, "Replacement engine for a parked vehicle."],
+	"battery":
+	[
+		"Battery",
+		"Info",
+		Vector3.ZERO,
+		2800,
+		MATERIAL,
+		"Install in a vehicle to restore starting power."
+	],
+	"tires":
+	["Wheel set", "Info", Vector3.ZERO, 6400, MATERIAL, "A set of wheels with serviceable tires."],
+	"gearbox":
+	[
+		"Transmission",
+		"Info",
+		Vector3.ZERO,
+		5800,
+		MATERIAL,
+		"Replacement transmission for a vehicle."
+	],
+	"radiator": ["Radiator", "Info", Vector3.ZERO, 3100, MATERIAL, "Replacement cooling system."],
+	"tank": ["Fuel tank", "Info", Vector3.ZERO, 3400, MATERIAL, "Replacement 20 litre tank."],
+	"panels":
+	["Body panels", "Info", Vector3.ZERO, 4200, MATERIAL, "Restore the shell of a damaged vehicle."]
 }
 const STATIONS := ["Hand", "Bench", "Fire"]
 # Station, materials, whether a tool kit use is required.

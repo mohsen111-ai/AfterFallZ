@@ -33,7 +33,7 @@ func _ready() -> void:
 func open(screen: String, config: Dictionary) -> void:
 	mode = screen
 	prefs = config
-	visible = mode not in ["play", "layout", "pack"]
+	visible = mode not in ["play", "layout", "driving_layout", "pack", "service"]
 	_animated = mode == "title"
 	set_process(_animated)
 	_build()
@@ -190,6 +190,7 @@ func _settings() -> void:
 		add_child(btn)
 	_slider(p + Vector2(550, 364), "brightness", "Brightness", .75, 1.5)
 	_button("EDIT TOUCH LAYOUT", "layout", p + Vector2(550, 457), false, 468)
+	_button("DRIVING LAYOUT", "driving_layout", p + Vector2(249, 552), false, 360)
 	_button("CREDITS", "credits", p + Vector2(0, 552), false, 210)
 	_button("DONE", "back", p + Vector2(777, 552), true, 241)
 
@@ -237,7 +238,7 @@ func _credits() -> void:
 	info += "CC BY 3.0 https://creativecommons.org/licenses/by/3.0/\n\n"
 	info += "Vehicle models by Daniel Zhabotinsky  /  https://sketchfab.com/DanielZhabotinsky\n"
 	info += "Creative Commons Attribution 4.0  /  https://creativecommons.org/licenses/by/4.0/\n"
-	info += "Adapted from archived GLBs. Simplified meshes, new colors and baked surface detail.\n"
+	info += "Adapted GLBs with new colors, simplified meshes, animated wheels and accessories.\n"
 	var vehicles := {
 		"Conquer '89 Pickup": "6c48c94be8974dc7a5932f697c0ba68f",
 		"Doutrive '78": "30700a84311c4bea9ef722f0773ce92a",
