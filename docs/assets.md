@@ -14,6 +14,10 @@ Both original font licenses accompany the font files in Git and the APK. Open Se
 - Anton Regular `a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab`
 - Barlow Condensed SemiBold `7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9`
 
+### Homesteads in 0.6.0
+
+The [timber pieces, shutters and reinforcement details](../game/building/timber.gd) and [construction icons](../game/ui/blueprints.gd) are original AfterFallZ work. They use the existing vertex-color renderer and project fonts. This update adds no external assets, plugins or attribution requirements. The construction packs below remain candidates for later work.
+
 ### District models in 0.2.0
 
 The following static props are covered by [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The pack licenses allow commercial use, adaptation and redistribution, including on GitHub. Credit is optional. Settings → Credits acknowledges Kenney. The original sites were inaccessible from the build environment. We used the free [archived packs at commit 406a8d7](https://github.com/eturner58/game-assets/tree/406a8d7d97e27901225791fd01359775dd13295a/kenney/3D%20assets) and checked the included license for each version. Each download matched its Git blob ID.

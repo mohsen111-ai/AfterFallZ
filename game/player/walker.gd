@@ -226,7 +226,11 @@ func search_target() -> String:
 				return sources[owner_id]
 		var part: Object = body.shape_owner_get_owner(owner_id)
 		if part.has_meta("field"):
-			return part.get_meta("field")
+			var key: String = part.get_meta("field")
+			# Floors should not take focus from props when looking ahead.
+			if angle > 0 and body.has_meta("floor_tile"):
+				continue
+			return key
 		if part.has_meta("fabric"):
 			return "gsofa" + str(body.get_parent().get_meta("lot")) + "cloth"
 		if part.has_meta("cache"):

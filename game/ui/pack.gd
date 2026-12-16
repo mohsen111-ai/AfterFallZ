@@ -1,12 +1,12 @@
 ## Left page for carried items, right page for the current task.
-extends "res://ui/pack_art.gd"
+extends "res://ui/blueprints.gd"
 
 signal closed
 signal changed
 signal placing(item: String, amount: int)
 
 const FILTER_X := [20, 93, 231, 329, 424, 516]
-const NAV := ["MAP", "CRAFT", "GEAR"]
+const NAV := ["MAP", "CRAFT", "GEAR", "BUILD"]
 const ACTION := Rect2(577, 463, 499, 69)
 const UTILITY := Rect2(576, 502, 498, 51)
 
@@ -36,6 +36,11 @@ func open(survivor: Survivor, container: String) -> void:
 	other_page = 0
 	section = 0
 	tab = 0
+	selected = ""
+	confirming = false
+	if run.base.parts.has(key):
+		selected = key
+		tab = 3
 	if run.station(key) != "Hand":
 		tab = 1
 		section = 1 if run.station(key) == "Bench" else 2
@@ -44,10 +49,6 @@ func open(survivor: Survivor, container: String) -> void:
 	_touch_id = -1
 	show()
 	queue_redraw()
-
-
-func _offset() -> Vector2:
-	return (size - Vector2(1100, 642)) * .5
 
 
 func _input(event: InputEvent) -> void:
@@ -105,6 +106,8 @@ func _finish(text: String) -> void:
 
 
 func _activate(p: Vector2) -> void:
+	if not REMOVE.has_point(p) or tab != 3 or inspected != "":
+		confirming = false
 	message = ""
 	queue_redraw()
 	if CLOSE.has_point(p):
@@ -131,6 +134,8 @@ func _activate(p: Vector2) -> void:
 		_finish("Waypoint cleared" if run.marker == Vector2.INF else "Waypoint set")
 	elif tab == 1:
 		_craft_tap(p)
+	elif tab == 3:
+		_build_tap(p)
 	elif tab == 2:
 		for i in 2:
 			if _pair(i, 498).has_point(p) and run.quick[i] != "":
@@ -302,6 +307,8 @@ func _draw() -> void:
 				_craft_page()
 			2:
 				_gear_page()
+			3:
+				_build_page()
 		for i in NAV.size():
 			_box(_nav_rect(i), NAV[i], RED if tab == i else SLATE)
 	_box(CLOSE, "CLOSE", Color("344447"), PAPER, 24)
@@ -570,7 +577,7 @@ func _recipe_rect(i: int) -> Rect2:
 
 
 func _nav_rect(i: int) -> Rect2:
-	return Rect2(572 + i * 109, 573, 102, 62)
+	return Rect2(572 + i * 83, 573, 77, 62)
 
 
 func _station_rect(i: int) -> Rect2:

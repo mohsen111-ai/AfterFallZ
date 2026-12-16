@@ -283,3 +283,21 @@ func _map() -> void:
 		var color := GOLD if entry[0] == "fire" else MOSS
 		draw_circle(point, 5, Color("0a181d"))
 		draw_circle(point, 3.5, color)
+
+	for part in run.base.parts.values():
+		if part.kind == "deck":
+			var tile := _project(Vector2(part.at.x, part.at.z))
+			draw_rect(Rect2(tile - Vector2(3, 3), Vector2(6, 6)), MOSS)
+	if run.base.home >= 0:
+		var house := Survivor.Home.center(run.base.home)
+		var home := _project(Vector2(house.x, house.z))
+		draw_circle(home, 13, Color("152326"))
+		draw_rect(Rect2(home + Vector2(-6, -2), Vector2(12, 9)), GOLD)
+		draw_polyline(
+			PackedVector2Array(
+				[home + Vector2(-9, -1), home + Vector2(0, -8), home + Vector2(9, -1)]
+			),
+			GOLD,
+			3
+		)
+		draw_rect(Rect2(home + Vector2(-2, 1), Vector2(4, 6)), Color("152326"))

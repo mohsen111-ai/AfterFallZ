@@ -1,4 +1,24 @@
-# AfterFallZ 0.5.0 · Vehicles
+# AfterFallZ 0.6.0 · Homesteads
+
+![A three-tile timber shelter south of Mercy Pass with the shutter raised and a worktable inside](gallery/v60-entry.webp)
+
+You can [claim a house](../README.md#claim-a-house) with two wood or [build a shelter](../README.md#build-a-shelter) on open ground. The shelter above uses three connected foundations with a fenced porch.
+
+| Backpack → Build | Claimed house |
+|---|---|
+| ![Six construction plans and a house claim](gallery/v60-plans.webp) | ![The first house with its shutter lowered](gallery/v60-house.webp) |
+
+| Preview a window wall | Finished shelter |
+|---|---|
+| ![Green placement preview and touch controls](gallery/v60-preview.webp) | ![Exterior with reinforced shutter, window and fence](gallery/v60-cabin.webp) |
+
+| Repair and manage a door | Find the way back |
+|---|---|
+| ![Damaged steel shutter and repair control](gallery/v60-service.webp) | ![The Build page offers Pin home when outside](gallery/v60-route.webp) |
+
+Captured in Godot 4.6.3 on desktop with the Mobile renderer, High settings and simulated touch controls. The [capture script](../tests/home_gallery.gd) stages the shelter, camera, time, supplies and damage. These screenshots show the game layout. Device performance still needs testing.
+
+## AfterFallZ 0.5.0 · Vehicles
 
 ![Conquer pickup approaching Alder Creek on Highway 17](gallery/v50-drive.webp)
 

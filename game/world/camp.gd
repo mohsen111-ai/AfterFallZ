@@ -192,7 +192,11 @@ func _check(walker: Walker, hit: Dictionary, ray: PhysicsRayQueryParameters3D) -
 		or maxf(absf(foot.x), absf(foot.z)) > 498.9
 	):
 		return "Find dry ground"
-	if count == 0 and item == "fire" and Atlas.surface_at(foot) == &"wood":
+	if (
+		count == 0
+		and item == "fire"
+		and (Atlas.surface_at(foot) == &"wood" or hit.collider.has_meta("floor_tile"))
+	):
 		return "Campfires go outside"
 	var space := get_world_3d().direct_space_state
 	ray.from = walker.camera.global_position

@@ -14,7 +14,8 @@ const POOLS := {
 }
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
-const VERSION := 6
+const Home = preload("res://building/homestead.gd")
+const VERSION := 7
 const FIELD_POOLS := {
 	"Nightstand": ["cloth", "cloth", "bar"],
 	"Writing desk": ["scrap", "bar"],
@@ -35,6 +36,7 @@ const SPECIAL := {
 const HOME_SLOTS := [
 	"Nightstand", "Refrigerator", "Refrigerator", "Kitchen drawers", "Writing desk", "Supply crate"
 ]
+var base := Home.new()
 var garage := Garage.new()
 var needs_settle := false
 var hours := 17.0
@@ -155,6 +157,8 @@ func collect(key: String, item: String) -> int:
 func storage_limit(key: String) -> int:
 	if camps.has(key) and camps[key][0] == "chest":
 		return CHEST_LOAD
+	if key == Home.STOCK and base.home >= 0:
+		return Home.LOCKER_LOAD
 	if key.ends_with("/Cargo"):
 		for i in garage.cars.size():
 			if Garage.cargo_key(i) == key:
@@ -253,6 +257,8 @@ func save() -> bool:
 			harvested.erase(key)
 	var data := {
 		"version": VERSION,
+		"home": base.home,
+		"parts": base.parts,
 		"cars": garage.cars,
 		"driver": garage.driver,
 		"headlights": garage.lights,
@@ -303,7 +309,11 @@ func restore() -> bool:
 		data = _read(BACKUP)
 	if data.is_empty():
 		return false
-	needs_settle = data.version < VERSION
+	needs_settle = data.version < 6
+	base = Home.new()
+	if data.version >= 7:
+		base.home = data.home
+		base.parts = data.parts
 	garage = Garage.new()
 	if data.version >= 6:
 		garage.cars = data.cars
@@ -361,7 +371,7 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, 5, VERSION]:
+	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, 5, 6, VERSION]:
 		return {}
 	if d.version >= 4:
 		if not d.get("gloves") is int or d.gloves < 0 or d.gloves > GLOVE_LIFE:
@@ -407,6 +417,8 @@ static func _read(path: String) -> Dictionary:
 	for key in d.opened:
 		if not key is String or not _valid_stack(d.opened[key]):
 			return {}
+	if d.version >= 7 and not Home.valid(d):
+		return {}
 	if d.version >= 6 and not Garage.valid(d):
 		return {}
 	if d.version >= 5 and not _valid_camp(d):

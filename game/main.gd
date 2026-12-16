@@ -4,6 +4,8 @@ const Drive = preload("res://motor/drive.gd")
 const Garage = preload("res://motor/garage.gd")
 const Service = preload("res://ui/service.gd")
 const RoadHUD = preload("res://ui/road_hud.gd")
+const Builder = preload("res://building/builder.gd")
+const Home = preload("res://building/homestead.gd")
 const Camp = preload("res://world/camp.gd")
 const PassScene = preload("res://world/pass.gd")
 const Walker = preload("res://player/walker.gd")
@@ -22,6 +24,7 @@ var drive := Drive.new()
 var service := Service.new()
 var road := RoadHUD.new()
 var run := Survivor.new()
+var builder := Builder.new()
 var camp := Camp.new()
 var pack := Pack.new()
 var district := PassScene.new()
@@ -59,8 +62,11 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
 	add_child(district)
+	add_child(builder)
+	builder.floors_changed.connect(district.landscape.update_plots)
 	add_child(camp)
 	camp.reset(run)
+	builder.reset(run)
 	add_child(walker)
 	add_child(drive)
 	add_child(infected)
@@ -90,6 +96,7 @@ func _ready() -> void:
 	pack.closed.connect(_back)
 	pack.changed.connect(_pack_changed)
 	pack.placing.connect(_preview)
+	pack.construction.connect(_construct)
 	add_child(sound)
 	walker.step.connect(_footstep)
 	walker.splash.connect(_splash)
@@ -136,7 +143,8 @@ func _save_settings() -> void:
 func _footstep(foot: Vector3) -> void:
 	infected.noise(foot, 2.5 if walker.crouched else (18.0 if walker.running else 8.0))
 	var wet := Relief.water_depth(foot) > .025
-	sound.step(&"water" if wet else PassScene.Atlas.surface_at(foot), walker.crouched)
+	var terrain := &"wood" if builder.floor_at(foot) else PassScene.Atlas.surface_at(foot)
+	sound.step(&"water" if wet else terrain, walker.crouched)
 
 
 func _splash(strong: bool) -> void:
@@ -178,6 +186,7 @@ func _show(next: String) -> void:
 		_save_run()
 	if next != "play":
 		camp.cancel()
+		builder.cancel()
 		hud.placing = false
 	if next != "pack":
 		pack.hide()
@@ -248,6 +257,7 @@ func _begin(resume: bool) -> void:
 	road.run = run
 	walker.collision_layer = 1
 	camp.reset(run)
+	builder.reset(run)
 	actions.reset()
 	infected.run = run
 	_settle_legacy = run.needs_settle
@@ -272,6 +282,7 @@ func _begin(resume: bool) -> void:
 		drive.enter(run.garage.driver, walker)
 	district.landscape.follow(walker.position, true)
 	camp.sync(walker.position)
+	builder.sync(walker.position)
 	hud.completed = run.panels
 	district.update_lights(run.panels)
 	district.weather.refresh(run.hours, prefs.brightness, run.panels == 3)
@@ -374,6 +385,16 @@ func _use_focus() -> void:
 		if actions.recovery <= 0:
 			infected.shove(walker.position)
 		hud.queue_redraw()
+	elif builder.selection != "":
+		var kind := builder.selection
+		if builder.confirm(walker):
+			hud.placing = false
+			_focused = ""
+			infected.noise(walker.position, 12)
+			_notify(Home.NAMES[kind] + " built")
+			_save_run()
+	elif run.base.parts.has(_focused):
+		_open_pack(_focused)
 	elif camp.item != "":
 		if camp.confirm(walker) != "":
 			hud.placing = false
@@ -421,6 +442,51 @@ func _use_focus() -> void:
 		_use_panel()
 
 
+func _construct(action: String) -> void:
+	var error := ""
+	var result := ""
+	var id := pack.selected
+	match action:
+		"route":
+			var home := Home.center(run.base.home)
+			run.marker = Vector2(home.x, home.z)
+			result = "Home marked"
+		"locker":
+			if run.base.home >= 0 and Home.inside(run.position) == run.base.home:
+				_open_pack(Home.STOCK)
+			return
+		"claim":
+			error = builder.claim(infected.unsafe_to_rest)
+			result = "House claimed   /   Shutter raised"
+		"toggle", "repair", "upgrade", "remove":
+			error = builder.manage(id, action)
+			if error == "":
+				if action == "remove":
+					result = "House released" if id == Home.GATE else "Recovered 1 wood"
+				elif action == "toggle":
+					result = "Shutter raised" if run.base.parts[id].opened else "Shutter closed"
+				else:
+					result = "Repaired" if action == "repair" else "Reinforced"
+		_:
+			if not Home.can_pay(run, action):
+				pack.message = "Gather the materials shown on the plan"
+				return
+			_back()
+			builder.begin(action)
+			builder.aim(walker)
+			hud.placing = true
+			hud.notice = ""
+			_update_goal()
+			return
+	if error != "":
+		pack.message = error
+		return
+	if action in ["upgrade", "repair", "remove", "claim"]:
+		infected.noise(walker.position, 12)
+	_back()
+	_notify(result)
+
+
 func _pack_changed() -> void:
 	camp.sync(walker.position, true)
 	_save_run()
@@ -438,6 +504,7 @@ func _preview(item: String, amount: int) -> void:
 func _open_pack(key: String) -> void:
 	_snapshot()
 	_show("pack")
+	pack.threatened = infected.unsafe_to_rest
 	pack.open(run, key)
 
 
@@ -454,6 +521,7 @@ func _process(delta: float) -> void:
 		return
 	district.landscape.follow(walker.position)
 	camp.sync(walker.position)
+	builder.sync(walker.position)
 	camp.flicker(walker.position, delta)
 	Relief.tick_water(delta)
 	_autosave += delta
@@ -467,7 +535,10 @@ func _process(delta: float) -> void:
 	var speed := Vector2(walker.velocity.x, walker.velocity.z).length()
 	var flat := Vector2(walker.position.x, walker.position.z)
 	var weather := district.weather
-	var inside := PassScene.Atlas.surface_at(walker.position) == &"wood"
+	var inside := (
+		PassScene.Atlas.surface_at(walker.position) == &"wood"
+		or builder.floor_at(walker.position, true)
+	)
 	weather.tick(
 		delta,
 		run.hours,
@@ -500,6 +571,7 @@ func _process(delta: float) -> void:
 		# A parked vehicle may occupy the original spawn.
 		walker.settle_legacy_position()
 		camp.cancel()
+		builder.cancel()
 		hud.placing = false
 		run.healing = 0
 		run.vitals = Vector3(50, 36, 34)
@@ -537,7 +609,12 @@ func _update_goal() -> void:
 		prompt = ("EMPTY" if empty else "SEARCH") + "    /    " + _focused.get_slice("/", 1)
 		if _focused.begins_with("rest/") or _focused.ends_with("/Read note"):
 			prompt = _focused.get_slice("/", 1)
-		if _focused.begins_with("vehicle/"):
+		if run.base.parts.has(_focused):
+			var piece: Dictionary = run.base.parts[_focused]
+			prompt = "MANAGE    /    " + Home.NAMES[piece.kind]
+			if Home.edge(piece.kind):
+				prompt += "    ·    %d / %d" % [piece.hp, Home.STRENGTH[piece.tier]]
+		elif _focused.begins_with("vehicle/"):
 			prompt = "VEHICLE    /    " + Garage.name_of(_focused.get_slice("/", 1).to_int())
 		elif _focused.begins_with("pump"):
 			prompt = (
@@ -560,6 +637,9 @@ func _update_goal() -> void:
 			prompt = "OPEN    /    " + _focused.get_slice("/", 1)
 	if camp.item != "":
 		prompt = ("Tap PLACE" if not camp.reason else camp.reason) + "    /    Back to cancel"
+	if builder.selection != "":
+		var hint := "Tap PLACE" if not builder.reason else builder.reason
+		prompt = Home.NAMES[builder.selection] + "    /    " + hint + "    /    Back to cancel"
 	if walker.position.distance_to(PassScene.Atlas.TOWN) < 24:
 		run.arrived = true
 	hud.reachable = hud.completed < 3 and _near_panel()
@@ -614,10 +694,15 @@ func _physics_process(delta: float) -> void:
 				_notify("Trail pack worn out")
 			hud.hurt()
 		actions.tick(delta, walker, infected)
+		var warning := builder.pressure(delta, infected.active)
+		if warning:
+			_notify(warning)
+		if builder.selection != "":
+			builder.aim(walker)
 		if camp.item != "":
 			camp.aim(walker)
-		_focused = "" if infected.target or camp.item != "" else walker.search_target()
-		if _focused == "" and walker.wading and not infected.target and camp.item == "":
+		_focused = "" if infected.target or hud.placing else walker.search_target()
+		if _focused == "" and walker.wading and not infected.target and not hud.placing:
 			_focused = "gshore/raw"
 
 
@@ -638,8 +723,9 @@ func _use_panel() -> void:
 func _back() -> void:
 	match state:
 		"play":
-			if camp.item != "":
+			if hud.placing:
 				camp.cancel()
+				builder.cancel()
 				hud.placing = false
 				_notify("Placement cancelled")
 				return

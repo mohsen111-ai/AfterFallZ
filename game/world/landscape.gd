@@ -26,6 +26,7 @@ var _meshes: Dictionary = {}
 var _casters: Dictionary = {}
 var _last := Vector2i(10000, 10000)
 var _horizon := Node3D.new()
+var _plots: Dictionary = {}
 var _trunk := CylinderShape3D.new()
 
 
@@ -471,6 +472,11 @@ func _batch(
 			batch.set_instance_color(i, tints[i])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = batch
+	if key == "grass":
+		node.set_meta("tufts", poses)
+		var cell := Atlas.cell_at(parent.position)
+		if _plots.has(cell):
+			_trim(node, _plots[cell])
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if key == "pine" or key.begins_with("tree_"):
 		var shadow := MultiMeshInstance3D.new()
@@ -486,6 +492,50 @@ func _batch(
 		parent.add_child(shadow)
 	node.visibility_range_end = reach
 	parent.add_child(node)
+
+
+# Keep grass deterministic. Hide only the clumps that can intersect a floor.
+# Removing the last foundation restores the original transforms and colors.
+func update_plots(parts: Dictionary) -> void:
+	var next: Dictionary = {}
+	for part in parts.values():
+		if part.kind != "deck":
+			continue
+		var origin: Vector3 = part.at
+		var low := Atlas.cell_at(origin - Vector3(4, 0, 4))
+		var high := Atlas.cell_at(origin + Vector3(4, 0, 4))
+		for x in range(low.x, high.x + 1):
+			for z in range(low.y, high.y + 1):
+				var cell := Vector2i(x, z)
+				if not next.has(cell):
+					next[cell] = PackedVector2Array()
+				next[cell].append(Vector2(origin.x, origin.z) - Vector2(cell) * Atlas.CELL)
+	for cell in active:
+		if _plots.get(cell) == next.get(cell):
+			continue
+		for node in active[cell].get_children():
+			if node.has_meta("tufts"):
+				_trim(node, next.get(cell, PackedVector2Array()))
+	_plots = next
+
+
+func _trim(node: MultiMeshInstance3D, centers: PackedVector2Array) -> void:
+	var poses: Array = node.get_meta("tufts")
+	var hidden: Dictionary = node.get_meta("hidden", {})
+	for i in hidden:
+		node.multimesh.set_instance_transform(i, poses[i])
+	hidden.clear()
+	for i in poses.size():
+		var pose: Transform3D = poses[i]
+		var p := Vector2(pose.origin.x, pose.origin.z)
+		for center in centers:
+			var d: Vector2 = (p - center).abs()
+			if maxf(d.x, d.y) < 3.7:
+				pose.origin.y -= 4
+				node.multimesh.set_instance_transform(i, pose)
+				hidden[i] = true
+				break
+	node.set_meta("hidden", hidden)
 
 
 func _boundary(cell: Node3D, key: Vector2i) -> void:

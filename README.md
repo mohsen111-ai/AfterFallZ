@@ -1,8 +1,8 @@
 # AfterFallZ
 
-A native, offline first-person Android survival RPG in development. **0.5.0** makes eight vehicles drivable and adds repairs, fuel, cargo and six upgrades. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
+A native, offline first-person Android survival RPG in development. **0.6.0** adds house claims, modular shelters and defenses that take damage when infected push against them. AfterFallZ uses Godot 4.6.3, typed GDScript and the Mobile renderer.
 
-[View the vehicles, workshop screens and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
+[View the shelters, vehicles and district gallery](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ## Mercy Pass and Alder Creek
 
@@ -11,6 +11,32 @@ Start at the roadside stop on Highway 17. Follow the diamond to the three electr
 The **1 × 1 km** district has 36 enterable buildings, including six stripped houses, plus eight tent camps. Look for the crash site between the red house and Alder Creek. Read the driver’s log by the bus, follow the river west of town or look northeast for the Relay 6 antenna. Places appear on your map as you discover them. The flooded farmhouse, deserted camp and old relay have more notes and supplies. There are fallen survivors in town and some homes, and dead animals in the woods.
 
 Walk through the shallows and swim automatically in the river channel or Lake Gray. The roads cross the river on four bridges. The service shop and relay bunker remain sealed. Look for the Conquer, Doutrive, Shvan and Bokaroo along the roads. The bus and ambulance remain scenery. Forty fallen survivors use sixteen pose and outfit combinations. Six home exteriors share the same ground-floor footprint. The boarded loft is inaccessible. Living survivors and larger hordes are planned.
+
+### Claim a house
+
+Gather two wood from the pile next to the Mercy Pass worktable. Enter the red house north of the station, step clear of the entrance and open **Backpack → Build → Claim**. You can claim one of 28 dry homes at a time. In a house marked with an orange X, clear its resident infected first. Lose a pursuit before claiming. The flooded farmhouse, shops, clinics and camps are excluded.
+
+- **Shutter** opens the controls for the front door. You can also aim at the entrance from either side and tap interact. Step back before lowering the shutter.
+- **Open house locker** lets you store up to 60 kg from anywhere inside. The locker is separate from existing loot. Empty it before tapping **Release house** twice on the shutter page. Releasing a house leaves its contents, chests and workstations in the world.
+- **Pin home** sets a waypoint from elsewhere. The map also marks your house in gold and your foundations in green. Collapsing still returns you to Mercy Pass.
+
+### Build a shelter
+
+Look for flat grass south of the gas station on the same side of the highway as the pumps. Gather wood at trees and salvage a parked vehicle for scrap. Open **Backpack → Build**, choose a piece and walk or turn until the preview is green. Tap **Place** to spend the materials. Back cancels. Work makes noise.
+
+| Piece | Cost | Placement |
+|---|---|---|
+| Foundation | 3 wood | A 3 × 3 m floor on dry ground away from roads and buildings |
+| Wall or window wall | 2 wood | Aim at an edge of a foundation |
+| Roll-up door | 2 wood and 1 scrap | Occupies one edge and starts closed |
+| Fence | 1 wood | A low boundary along an edge |
+| Roof | 2 wood | One tile above a foundation with a wall, window wall or door |
+
+Stand near the center of a floor and face the edge to build on it. Look down to select a closer edge or the roof over your feet. Neighboring floors share a side. Try one foundation, two walls, a window wall, a door and a roof for **13 wood and 1 scrap**. Worktables and chests fit on foundations. Keep fires on open ground.
+
+Aim directly at a piece and tap interact to manage it. Timber sides and shutters start at 100 strength. Two stone raise the maximum to 175. Two scrap add steel plates for 250. Alerted infected in contact can damage a barrier and break through at zero. Each wood repairs up to 75 strength. Step clear of a breach before repairing it. These are local encounters. Organized raids come later.
+
+Dismantling takes two taps and returns one wood. Remove a roof before its last support. Clear all attached sides and supplies before removing a floor. This version supports one story and up to 192 modular pieces across the district, separate from the house claim and camps.
 
 ### Your first drive
 
@@ -101,11 +127,11 @@ At rest, hunger and thirst increase at 12% of the walking rate. Sprinting uses 1
 
 Food and water decline during play. An empty meter costs health. Eat beans or oat bars, drink water or juice, and use bandages to heal. A field dressing made from one cloth and two greens restores 20 health immediately, then 25 more over ten seconds. If you collapse, you wake at Mercy Pass with reduced vitals and keep your supplies. The backpack pauses time.
 
-**Continue** restores the single local save. Progress is saved every 30 seconds of play, after changes to supplies, on restoring a panel, on pause and when leaving play. Pause → Save Game makes a manual save. New Game asks before replacing the current run. A backup can recover an interrupted write. Settings and touch layout persist separately. Earlier saves through 0.4.0 retain inventory, opened containers, progress and settings. The new save format also records gear wear, quick slots, ongoing healing, harvest timers, dropped stacks, stations, fuel and chest contents. The new terrain raises old positions above hills and moves a blocked spawn to a nearby opening. The new supply limits apply to fresh searches. Supplies in a backpack or a previously opened container keep their old quantities. Six stripped homes no longer have searchable furniture.
+**Continue** restores the single local save. Progress is saved every 30 seconds of play, after changes to supplies, on restoring a panel, on pause and when leaving play. Pause → Save Game makes a manual save. New Game asks before replacing the current run. A backup can recover an interrupted write. Settings and touch layout persist separately. Earlier saves through 0.5.0 retain inventory, opened containers, vehicles, cargo, camps, progress and settings. Version 7 of the save format also records the house, locker, building layout, shutter positions, reinforcements and damage. The new terrain raises old positions above hills and moves a blocked spawn to a nearby opening. The new supply limits apply to fresh searches. Supplies in a backpack or a previously opened container keep their old quantities. Six stripped homes no longer have searchable furniture.
 
 ### Streaming
 
-The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props and dropped items load in a separate 3 × 3 neighborhood. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
+The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props, structures and dropped items load in a separate 3 × 3 neighborhood. Identical pieces in a 24 m block share one MultiMesh. Placing or removing a floor updates nearby grass clumps. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
 
 ### Performance
 
@@ -126,6 +152,8 @@ Open `game/project.godot` in Godot 4.6.3 and press F5. For Linux command-line ch
 The crafting tests cover full backpacks, partial transfers, equipment wear, healing, gathering from the district, station requirements, fire fuel, blocked placement, indoor storage, dropped items and loading an older save. Run `tests/camp_gallery.gd` using the same settings as the render probe with an empty, disposable profile and an existing AFZ_REPORT directory for the 0.4.0 screens.
 
 The vehicle tests cover driving all four models with simulated touch, part exchange, repairs, fuel consumption, upgrades, storage, collisions, terrain limits, bridge crossings, streaming, custom controls, pause and save migration. Use `tests/vehicle_gallery.gd` with the same isolated profile setup and `--fixed-fps 60` to reproduce the 0.5.0 screenshots.
+
+The homestead tests exercise touch placement, collision, all 28 house entrances, support rules, breaches, repair, upgrades, the 192-piece limit, streaming and save recovery. A synthetic 8 × 8 site with repeated floor, wall and roof models has 192 collision bodies in three rendering groups. A varied base can need more groups. Run `tests/home_gallery.gd` with the same isolated setup as the vehicle gallery to capture a staged example.
 
 For a repeatable geometry comparison, run `XDG_DATA_HOME="$(mktemp -d)" godot --path game --script "$PWD/tests/render_probe.gd"` with a graphical display after import. The probe samples nine camera views on High. Set AFZ_REPORT to an existing directory to save the corresponding images. Use the same viewport size and renderer across builds. The probe measures geometry and draw calls. Measure frame rate on the phone.
 
@@ -163,7 +191,15 @@ The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The e
 
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
 
-### Phase 5 device checks
+### Phase 6 device checks
+
+1. Choose Continue after upgrading from 0.5.0. Check vehicle positions, cargo, fuel, camp props and settings.
+2. Claim the first red house. Store water, lower the shutter, save, reopen the app and check the door and locker. Raise the shutter and test Pin home from the highway.
+3. Build two adjoining foundations. Try a duplicate wall, cancel a preview and attempt to close a door while standing in the opening. Confirm that rejected actions leave supplies intact.
+4. Check the view through a window, footsteps, headroom and rain shelter. Reinforce a door. Check damage and repair after an encounter.
+5. Drive away, return and compare diagnostics near the base with the empty clearing. Verify that the model, collision and stored supplies return together.
+
+### Earlier device checks
 
 Compare both presets against the [wall and pine views](docs/gallery.md). Walk around both sides of the first house, check the walls from inside and look up from directly beneath a pine. Watch for gaps and abrupt changes in tree detail as you approach the forest.
 
@@ -183,4 +219,4 @@ Compare both presets against the [wall and pine views](docs/gallery.md). Walk ar
 
 ## Project direction
 
-The final world remains **8 × 8 km**. Later milestones expand survival, persistent interiors, looting and crafting and introduce modular building, vehicle assembly, living wildlife, more weather, additional infected and hordes, factions, companions, adult relationships, settlements, RPG progression, configurable Sandbox and a branching Story campaign with continued play. The [asset register](docs/assets.md) preserves the original candidates and documents what shipped. The development budget is $0.
+The final world remains **8 × 8 km**. Later milestones expand survival, persistent interiors, looting and crafting and introduce upper floors, stairs, freestanding fences, watchtowers, building utilities, settlement defenses, vehicle assembly, living wildlife, more weather, additional infected and hordes, factions, companions, adult relationships, settlements, RPG progression, configurable Sandbox and a branching Story campaign with continued play. The [asset register](docs/assets.md) preserves the original candidates and documents what shipped. The development budget is $0.
