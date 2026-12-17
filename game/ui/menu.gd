@@ -3,6 +3,7 @@ extends Control
 signal command(action: String)
 signal changed(key: String, value: Variant)
 
+const Graphics = preload("res://display.gd")
 const MenuButtonView = preload("res://ui/menu_button.gd")
 const FONT = preload("res://fonts/BarlowCondensed-SemiBold.ttf")
 const HEAD = preload("res://fonts/Anton-Regular.ttf")
@@ -92,6 +93,8 @@ func _build() -> void:
 			_button("MAIN MENU", "title", p + Vector2(0, 376))
 		"settings":
 			_settings()
+		"graphics":
+			_graphics()
 		"credits":
 			_credits()
 
@@ -164,6 +167,7 @@ func _button(title: String, action: String, p: Vector2, primary := false, width 
 func _settings() -> void:
 	var p := size * .5 - Vector2(510, 310)
 	_label("SETTINGS", p, 54, WHITE, HEAD)
+	_button("ADVANCED GRAPHICS", "graphics", p + Vector2(550, 0), false, 468)
 	_slider(p + Vector2(0, 92), "sensitivity", "Look sensitivity", .3, 2.5)
 	_slider(p + Vector2(0, 182), "pitch_scale", "Vertical swipe", .4, 1.4)
 	_slider(p + Vector2(0, 272), "scale", "Control size", .75, 1.35)
@@ -171,7 +175,7 @@ func _settings() -> void:
 	_slider(p + Vector2(0, 452), "volume", "Sound volume", 0, 1)
 	for i in 3:
 		var key: String = ["quality", "fps", "stats"][i]
-		var options: Array = [["LOW", "MEDIUM", "HIGH"], [30, 60], [false, true]][i]
+		var options: Array = [["LOW", "MEDIUM", "HIGH"], Graphics.FPS, [false, true]][i]
 		var names: Array = ["Graphics", "Frame limit", "Diagnostics"]
 		_label(names[i], p + Vector2(550, 117 + i * 92), 26)
 		var btn := Button.new()
@@ -193,6 +197,36 @@ func _settings() -> void:
 	_button("DRIVING LAYOUT", "driving_layout", p + Vector2(249, 552), false, 360)
 	_button("CREDITS", "credits", p + Vector2(0, 552), false, 210)
 	_button("DONE", "back", p + Vector2(777, 552), true, 241)
+
+
+func _graphics() -> void:
+	var p := size * .5 - Vector2(510, 310)
+	_label("ADVANCED GRAPHICS", p, 47, WHITE, HEAD)
+	var labels := ["3D resolution", "Shadows", "Ground cover", "Draw distance",
+		"Texture detail", "Anti-aliasing", "Adaptive resolution"]
+	for i in labels.size():
+		var key: String = Graphics.CONTROLS.keys()[i]
+		var options: Array = Graphics.CONTROLS[key]
+		var at := p + Vector2(537 * (i >> 2), 113 + 96 * (i % 4))
+		_label(labels[i], at + Vector2(0, 13), 26)
+		var btn := Button.new()
+		btn.size = Vector2(222, 66)
+		btn.position = at + Vector2(261, 0)
+		btn.add_theme_font_override("font", FONT)
+		btn.add_theme_font_size_override("font_size", 26)
+		btn.add_theme_color_override("font_color", WHITE)
+		btn.text = _choice(prefs[key])
+		btn.pressed.connect(func():
+			var next: Variant = options[(options.find(prefs[key]) + 1) % options.size()]
+			btn.text = _choice(next)
+			changed.emit(key, next)
+		)
+		add_child(btn)
+	_label("Changing the graphics preset resets manual detail choices.", p + Vector2(0, 498), 24, FADED)
+	var refresh := DisplayServer.screen_get_refresh_rate()
+	var rate := "%d Hz display" % roundi(refresh) if refresh > 0. else "Display rate unavailable"
+	_label("%s     /     %d FPS limit     /     %.2f ms per frame" % [rate, prefs.fps, 1000./prefs.fps], p+Vector2(0,564),26,WHITE)
+	_button("DONE","back",p+Vector2(777,552),true,241)
 
 
 func _choice(value: Variant) -> String:

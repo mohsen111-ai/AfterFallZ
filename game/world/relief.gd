@@ -14,6 +14,7 @@ static var _noise: ImageTexture
 static var _house: ShaderMaterial
 static var _patina := ShaderMaterial.new()
 static var _ranges := ShaderMaterial.new()
+static var _soil_instances: Array[WeakRef] = []
 static var _road := ShaderMaterial.new()
 
 
@@ -42,6 +43,25 @@ static func grain() -> ImageTexture:
 	return _noise
 
 
+static func _surface_maps(mat: ShaderMaterial, key: String) -> void:
+	mat.set_shader_parameter("surface_color", load("res://art/district/" + key + "_color.png"))
+	mat.set_shader_parameter("relief_map", load("res://art/district/" + key + "_relief.png"))
+
+
+static func surfaces(parameter: String, value: float) -> void:
+	_materials()
+	if _soil.get_shader_parameter(parameter) == value:
+		return
+	for mat in [_soil, _road, _house, _patina]:
+		mat.set_shader_parameter(parameter, value)
+	for i in range(_soil_instances.size() - 1, -1, -1):
+		var soil = _soil_instances[i].get_ref()
+		if soil == null:
+			_soil_instances.remove_at(i)
+		else:
+			soil.set_shader_parameter(parameter, value)
+
+
 static func _materials() -> void:
 	if _noise:
 		return
@@ -54,6 +74,7 @@ static func _materials() -> void:
 	_noise = ImageTexture.create_from_image(image)
 	_patina.shader = preload("res://world/patina.gdshader")
 	_patina.set_shader_parameter("grain", _noise)
+	_surface_maps(_patina, "workshop")
 	_house = _patina.duplicate()
 	_house.set_shader_parameter("building", true)
 	_ranges.shader = preload("res://world/ranges.gdshader")
@@ -61,6 +82,8 @@ static func _materials() -> void:
 	_road.set_shader_parameter("grain", _noise)
 	_soil.shader = preload("res://world/soil.gdshader")
 	_soil.set_shader_parameter("grain", _noise)
+	_surface_maps(_road, "tarmac")
+	_surface_maps(_soil, "loam")
 	_water.shader = WATER_SHADER
 	_water.set_shader_parameter("grain", _noise)
 
@@ -212,6 +235,9 @@ static func shade_grove(cell: Node3D, trees: PackedVector2Array) -> void:
 				if value > shade.get_pixel(x, z).r:
 					shade.set_pixel(x, z, Color(value, 0, 0))
 	var material := _soil.duplicate() as ShaderMaterial
+	if _soil_instances.size() > 48:
+		_soil_instances = _soil_instances.filter(func(ref): return ref.get_ref() != null)
+	_soil_instances.append(weakref(material))
 	material.set_shader_parameter("canopy", ImageTexture.create_from_image(shade))
 	cell.get_node("Terrain").material_override = material
 

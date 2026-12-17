@@ -101,12 +101,34 @@ func sorrel(foot: Vector3, size: float, yaw: float) -> void:
 		tri(foot, tip, middle + rib, leaf.lightened(.048))
 
 
-func mesh(lit := true, double_sided := false) -> ArrayMesh:
+# Tag each face with its atlas tile. Its metric UVs are projected in the
+# shader, before instancing, so rotation never makes grain slide across a wall.
+func _surface_tiles() -> PackedVector2Array:
+	var uv := PackedVector2Array()
+	uv.resize(_vertices.size())
+	for i in range(0, _vertices.size(), 3):
+		var c := _colors[i]
+		var tile := Vector2.ZERO
+		if c.b >= c.r * .96 and c.g >= c.r * .945 and c.r < .53:
+			tile = Vector2.DOWN
+		elif c.g > c.r * 1.14 or (c.r > .58 and c.b < c.r * .44):
+			tile = Vector2.ONE
+		elif absf(c.r - c.b) < .112 or c.r > .65:
+			tile = Vector2.RIGHT
+		uv[i] = tile
+		uv[i+1] = tile
+		uv[i+2] = tile
+	return uv
+
+
+func mesh(lit := true, double_sided := false, textured := false) -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = _vertices
 	data[Mesh.ARRAY_NORMAL] = _normals
 	data[Mesh.ARRAY_COLOR] = _colors
+	if textured:
+		data[Mesh.ARRAY_TEX_UV] = _surface_tiles()
 	var surface := ArrayMesh.new()
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
 	var material := StandardMaterial3D.new()
@@ -125,7 +147,7 @@ func bake(
 	parent: Node3D, lit := true, shadows := true, distance := 0.0, surface: Material = null
 ) -> void:
 	var node := MeshInstance3D.new()
-	node.mesh = mesh(lit)
+	node.mesh = mesh(lit, false, surface != null and parent.has_method("_prop"))
 	node.material_override = surface
 	node.visibility_range_end = distance
 	if not shadows:

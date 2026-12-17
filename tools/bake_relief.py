@@ -26,7 +26,12 @@ def elevation(x, z):
     # Rocky shoulders, smaller grassy knolls and a saddle above Lake Gray.
     h += (1.25*sin(.14*x+.073*z)*cos(.125*z-.084*x)
           + .63*cos(.24*x-.19*z) + 6*blend((x-220)/130)*blend((-z-110)/120))
-    h *= blend(clearance / 43)
+    # A glacial lip along the western river bank and broken foothills in
+    # the high country. Preserve all highway, farm and foundation pads.
+    spine = 1 - abs(sin(.028*x + .022*z + .42*cos(z*.04)))
+    h += (8*spine**2 + 1.6*cos(.084*x - .153*z)*sin(.125*z+.067*x)
+          + 10*blend((abs(x)-315)/140)*blend((-z+58)/170))
+    h *= blend(clearance / 41)
     river = abs(x + 162 - 15*sin(z*.023) - 6*cos(z*.054)) - 9
     lake = hypot(x-171, (z+248)*1.25)-58
     shore = min(river, lake,

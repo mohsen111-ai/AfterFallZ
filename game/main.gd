@@ -36,11 +36,20 @@ var menu := Menu.new()
 var hud := FieldHUD.new()
 var sound := FieldAudio.new()
 var state := ""
+const Graphics = preload("res://display.gd")
+var graphics := Graphics.new()
 var settings_from := "title"
 var prefs := {
 	"quality": "MEDIUM",
 	"brightness": 1.0,
 	"fps": 60,
+	"resolution": "PRESET",
+	"shadows": "PRESET",
+	"foliage": "PRESET",
+	"distance": "PRESET",
+	"textures": "PRESET",
+	"aa": "PRESET",
+	"adaptive": false,
 	"stats": false,
 	"sensitivity": 1.0,
 	"pitch_scale": .80,
@@ -119,7 +128,10 @@ func _load_settings() -> void:
 			prefs[key] = value
 	if prefs.quality not in ["LOW", "MEDIUM", "HIGH"]:
 		prefs.quality = "MEDIUM"
-	if prefs.fps not in [30, 60]:
+	for key in Graphics.CONTROLS:
+		if prefs[key] not in Graphics.CONTROLS[key]:
+			prefs[key] = Graphics.CONTROLS[key][0]
+	if prefs.fps not in Graphics.FPS:
 		prefs.fps = 60
 	prefs.sensitivity = clampf(prefs.sensitivity, .3, 2.5)
 	prefs.pitch_scale = clampf(prefs.pitch_scale, .4, 1.4)
@@ -155,6 +167,10 @@ func _splash(strong: bool) -> void:
 
 func _change(key: String, value: Variant) -> void:
 	prefs[key] = value
+	if key == "quality":
+		for control in Graphics.CONTROLS:
+			if control != "adaptive":
+				prefs[control] = "PRESET"
 	_apply_settings()
 
 
@@ -164,10 +180,22 @@ func _apply_settings() -> void:
 	walker.pitch_scale = prefs.pitch_scale
 	Engine.max_fps = prefs.fps
 	AudioServer.set_bus_volume_linear(0, prefs.volume)
-	var quality: int = ["LOW", "MEDIUM", "HIGH"].find(prefs.quality)
-	district.sunlight.shadow_enabled = quality > 0
-	district.sunlight.directional_shadow_max_distance = 28 if quality == 1 else 39
-	get_viewport().msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
+	var shadows := Graphics.tier(prefs, "shadows")
+	district.sunlight.shadow_enabled = shadows > 0
+	district.sunlight.directional_shadow_max_distance = 26 if shadows == 1 else 40
+	walker.torch.shadow_enabled = shadows == 2
+	var aa := Graphics.tier(prefs, "aa")
+	if prefs.aa == "PRESET":
+		aa = 1 if prefs.quality == "HIGH" else 0
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][aa]
+	get_viewport().use_occlusion_culling = true
+	var bias: float = [1.35,.53,0.][Graphics.tier(prefs, "textures")]
+	Relief.surfaces("mip_bias", bias)
+	district.landscape.foliage.set_shader_parameter("mip_bias", bias*.62)
+	var distance := Graphics.tier(prefs, "distance")
+	district.weather.view_range = [118.,148.,174.][distance]
+	district.landscape.detail(Graphics.tier(prefs, "foliage"), distance)
+	graphics.reset()
 	_render_scale()
 
 
@@ -179,7 +207,10 @@ static func scale_for(quality: String, height: int) -> float:
 
 
 func _render_scale() -> void:
-	get_viewport().scaling_3d_scale = scale_for(prefs.quality, get_window().size.y)
+	var scale_3d := scale_for(prefs.quality, get_window().size.y)
+	if prefs.resolution != "PRESET":
+		scale_3d = [.6,.75,.9,1.][Graphics.tier(prefs, "resolution")]
+	get_viewport().scaling_3d_scale = maxf(.25, scale_3d * graphics.factor)
 
 
 func _show(next: String) -> void:
@@ -302,6 +333,8 @@ func _command(action: String) -> void:
 			_begin(action == "continue")
 		"resume":
 			_show("play")
+		"graphics":
+			_show("graphics")
 		"settings":
 			settings_from = state
 			_show("settings")
@@ -520,6 +553,8 @@ func _notify(message: String) -> void:
 func _process(delta: float) -> void:
 	if state != "play":
 		return
+	if prefs.adaptive and graphics.sample(Time.get_ticks_usec(), prefs.fps):
+		_render_scale()
 	district.landscape.follow(walker.position)
 	camp.sync(walker.position)
 	builder.sync(walker.position)
@@ -745,7 +780,7 @@ func _back() -> void:
 		"settings":
 			_save_settings()
 			_show(settings_from)
-		"layout", "driving_layout", "credits":
+		"layout", "driving_layout", "credits", "graphics":
 			_save_settings()
 			_show("settings")
 		"title":

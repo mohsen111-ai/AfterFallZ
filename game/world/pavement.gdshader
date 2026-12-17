@@ -3,6 +3,10 @@ shader_type spatial;
 // Identical world coordinates on asphalt, paint and concrete. All noise
 // comes from the same mipmapped lookup used by the terrain.
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform sampler2D surface_color : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D relief_map : filter_linear_mipmap, repeat_enable;
+uniform float mip_bias;
+uniform float wet;
 uniform float rain;
 uniform float day;
 varying vec2 position;
@@ -19,7 +23,10 @@ void fragment() {
 	vec2 p = position;
 	float large = texture(grain, p * .017).r;
 	float stain = texture(grain, p * .085).r;
-	float grit = texture(grain, p * .84).r;
+	vec2 uv = p*.149+vec2(stain,large)*.33;
+	vec4 chips = texture(surface_color,uv,mip_bias);
+	vec2 relief = texture(relief_map,uv,mip_bias).rg*2.-1.;
+	float grit = .14+.81*chips.r;
 	float damage = stain * .6 + grit * .4;
 	float lane = abs(mod(p.x + 150., 300.) - 150.);
 	float cross = min(min(abs(p.y + 350.), abs(p.y + 100.)), min(abs(p.y - 175.), abs(p.y - 400.)));
@@ -40,13 +47,22 @@ void fragment() {
 			road *= .34 + .66 * smoothstep(.0, 1.7, spill + damage - .38);
 		}
 	} else if (base.r >= .34) {
-		road = mix(road, base, smoothstep(.34,.49,damage));
+		road = mix(road, base, smoothstep(.305,.524,damage + .16*(large-.5)));
 	}
 	road *= (.49 + .60 * large + .43 * stain) * (.58 + .8 * grit);
 	road *= 1.0 - .38 * smoothstep(.60,.74, damage + large * .07);
 	float pool = rain * (1. - smoothstep(.375,.426, stain * .65 + .35 * large + .037 * grit));
+	// Break up the edges of old potholes with the same aggregate as the asphalt.
+	vec2 block = floor(p/vec2(6.,9.));
+	vec2 center = (fract(p/vec2(6.,9.))-.5)*vec2(6.,9.);
+	vec2 scatter = fract(block*vec2(.8123,.31)+block.yx*vec2(.175,.951));
+	float rim = length((center+(scatter-.5)*3.)*vec2(1.1,.84))+.23*grit+.16*stain;
+	float pit = (1.-smoothstep(.52,.63,rim))*step(.51,scatter.x)*(1.-apron);
+	road *= (.31+1.49*chips.rgb) * (1.-.56*pit);
+	pool=max(pool,rain*pit);
+	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(relief.x,0.,-relief.y)*(.53-.48*pool));
 	float grazing = pow(1.0 - clamp(dot(NORMAL,VIEW), .0, 1.), 3.);
 	ALBEDO = road * (1. - .34 * rain - .19 * pool);
-	ROUGHNESS = .95 - .36 * rain - .46 * pool;
+	ROUGHNESS = clamp(chips.a+.08-.32*rain-.46*pool,.077,1.);
 	EMISSION = mix(vec3(.048,.078,.13), vec3(.35,.41,.47), day) * (.08 * rain + pool) * (.13 + .68 * grazing);
 }

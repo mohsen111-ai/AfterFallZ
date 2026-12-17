@@ -1,12 +1,19 @@
 shader_type spatial;
 
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform sampler2D surface_color : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D relief_map : filter_linear_mipmap, repeat_enable;
+uniform float mip_bias;
+uniform float wet;
 uniform bool building = false;
 uniform vec3 sun;
 uniform float sunlight;
 uniform vec2 shutter = vec2(1000.);
 varying flat float entrance;
 varying vec2 plane;
+varying flat vec2 tile;
+varying flat vec3 along;
+varying flat vec3 bitangent_axis;
 varying flat vec3 local_sun;
 varying flat float siding;
 varying vec3 tint;
@@ -17,6 +24,9 @@ void vertex() {
 	// Per-face projection keeps wear anchored in each rotated house.
 	vec3 axis = abs(NORMAL);
 	plane = axis.y > .7 ? VERTEX.xz : vec2(axis.x > axis.z ? VERTEX.z : VERTEX.x, VERTEX.y);
+	along = mat3(MODELVIEW_MATRIX) * ((axis.y > .7 || axis.z >= axis.x) ? vec3(1.,0.,0.) : vec3(0.,0.,1.));
+	bitangent_axis = mat3(MODELVIEW_MATRIX) * (axis.y > .7 ? vec3(0.,0.,1.) : vec3(0.,1.,0.));
+	tile = UV;
 	tint = pow(COLOR.rgb, vec3(2.2));
 	base = 1.0 - smoothstep(.0,.7,VERTEX.y);
 	floorboard = float(building) * (1.-step(.0006,abs(VERTEX.y-.023))) * step(.9,NORMAL.y);
@@ -44,6 +54,12 @@ float window_light(vec2 p) {
 }
 
 void fragment() {
+	vec2 atlas_uv = plane * .385;
+	vec2 uv = tile*.5+.004+.492*fract(atlas_uv);
+	vec2 d1 = dFdx(atlas_uv)*(.49*exp2(mip_bias));
+	vec2 d2 = dFdy(atlas_uv)*(.49*exp2(mip_bias));
+	vec4 pigment = textureGrad(surface_color,uv,d1,d2);
+	vec3 relief = textureGrad(relief_map,uv,d1,d2).rgb;
 	float fade = texture(grain, plane * .061).r;
 	float marks = texture(grain, plane * mix(vec2(.48,.094),vec2(1.86,.15),floorboard)).r;
 	float speck = texture(grain, plane * .87).r;
@@ -66,5 +82,9 @@ void fragment() {
 		ALBEDO *= 1.-.48*rim;
 		EMISSION = ALBEDO * vec3(1.,.63,.32) * 1.9 * window_light(plane);
 	}
-	ROUGHNESS = .94;
+	float rain = wet * (1.-float(building)*(1.-siding));
+	ALBEDO *= (.27+1.31*pigment.rgb)*(1.-.21*rain);
+	NORMAL = normalize(NORMAL + .43*((relief.x*2.-1.)*along - (relief.y*2.-1.)*bitangent_axis));
+	METALLIC = relief.b;
+	ROUGHNESS = clamp(pigment.a-.32*rain,.23,1.);
 }

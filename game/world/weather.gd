@@ -5,6 +5,7 @@ const Relief = preload("res://world/relief.gd")
 const Atlas = preload("res://world/atlas.gd")
 const FORECAST := ["Clear", "Cloudy", "Rain", "Fog", "Clear", "Cloudy", "Clear", "Fog", "Rain"]
 const RAIN_SHADER = preload("res://world/rain.gdshader")
+var view_range := 148.0
 var daylight := 1.0
 var rain := 0.0
 var forecast := "Clear"
@@ -109,6 +110,7 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	var t := smoothstep(0, .14, slot - index)
 	forecast = b if t > .5 else a
 	rain = lerpf(float(a == "Rain"), float(b == "Rain"), t)
+	Relief.surfaces("wet", rain)
 	Relief.road().set_shader_parameter("rain", rain)
 	Relief.road().set_shader_parameter("day", daylight)
 	var fog := lerpf(float(a == "Fog"), float(b == "Fog"), t)
@@ -132,7 +134,7 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	hills.set_shader_parameter("warmth", warm)
 	hills.set_shader_parameter("mist", maxf(fog, cloud * .26 + rain * .43))
 	_env.fog_depth_begin = lerpf(12, 2, fog)
-	_env.fog_depth_end = lerpf(169, 66, fog) - rain * 34
+	_env.fog_depth_end = lerpf(view_range, 66, fog) - rain * 34
 	_env.fog_sky_affect = .08 + .46 * fog
 	_env.tonemap_exposure = brightness
 	var direction := sun_dir if altitude > 0 else -sun_dir

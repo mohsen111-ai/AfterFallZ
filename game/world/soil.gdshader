@@ -2,29 +2,41 @@ shader_type spatial;
 
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D canopy : hint_default_black, filter_linear, repeat_disable;
+uniform sampler2D surface_color : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D relief_map : filter_linear_mipmap, repeat_enable;
+uniform float wet;
+uniform float mip_bias;
 varying vec2 ground;
 varying vec2 cell;
+varying float height;
 varying vec3 soil;
 
 void vertex() {
 	cell = VERTEX.xz * .01;
 	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	height = VERTEX.y;
 	soil = pow(COLOR.rgb, vec3(2.2));
 }
 
 void fragment() {
-	float patches = texture(grain, ground * 0.021).r;
-	float moss = texture(grain, ground * 0.007).r;
-	float speckle = texture(grain, ground * 0.46).r;
-	vec3 stain = mix(vec3(0.56, 0.59, 0.46), vec3(1.14, 1.13, 1.07), patches);
-	float slope = 1.0 - clamp((INV_VIEW_MATRIX * vec4(NORMAL,0.0)).y,0.0,1.0);
 	float shade = texture(canopy,cell).r;
-	float chips = texture(grain, ground * .94).r;
-	vec3 brush = mix(soil, vec3(0.073,0.084,0.032), smoothstep(.422,.643,moss+patches*.21)*.82);
-	vec3 trail = mix(brush, vec3(.14,.113,.089), smoothstep(.026,.124,slope));
-	float flecks = .53 * chips + .47 * speckle;
-	trail = mix(trail,vec3(.21,.163,.094),smoothstep(.594,.72, flecks + shade*.087) * .74);
-	trail *= .73 + .54 * speckle - .24 * (1.0 - smoothstep(.24,.36,flecks));
-	ALBEDO = trail * stain * (1.0 - .57 * shade);
-	ROUGHNESS = 1.0;
+	vec2 patches = vec2(texture(grain,ground*.022).r,texture(grain,ground*.009).r);
+	vec2 uv = ground*.196 + .18*patches;
+	vec4 paint = texture(surface_color,uv,mip_bias);
+	vec2 grit = texture(relief_map,uv,mip_bias).rg*2.-1.;
+	float slope = 1.-clamp((INV_VIEW_MATRIX*vec4(NORMAL,0.)).y,0.,1.);
+	float cover = smoothstep(.44,.65,patches.x*.59+patches.y*.41+.15*(paint.r-.32)-shade*.19);
+	float bank = 1.-smoothstep(-.64,.25,height+patches.y*.43);
+	float lane = abs(mod(ground.x+150.,300.)-150.);
+	float side = min(min(abs(ground.y+350.),abs(ground.y+100.)), min(abs(ground.y-175.),abs(ground.y-400.)));
+	float verge = 1.-smoothstep(4.9,7.6,min(lane,side)+1.7*(patches.y-.5));
+	vec3 grass = mix(vec3(.071,.096,.037),vec3(.161,.173,.064),patches.y);
+	vec3 dirt = mix(soil,vec3(.155,.105,.064),.61);
+	vec3 earth = mix(dirt,grass,cover);
+	earth = mix(earth,vec3(.089,.071,.053),bank);
+	earth = mix(earth,vec3(.205,.181,.149),max(verge,smoothstep(.038,.114,slope+grit.x*.02)));
+	float rain = wet*(.53+.47*smoothstep(.39,.7,patches.y));
+	ALBEDO = earth*(.26+2.08*paint.rgb)*(.73+.56*patches.x)*(1.-.59*shade)*(1.-.31*rain);
+	NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(grit.x,.0,-grit.y)*.57);
+	ROUGHNESS = clamp(paint.a+.055-bank*.29-.47*rain,.21,1.);
 }

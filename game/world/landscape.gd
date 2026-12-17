@@ -2,6 +2,7 @@
 ## individual plants to furnished buildings belongs to a streamed cell.
 extends Node3D
 
+const Stand = preload("res://world/stand.gd")
 const Vehicles = preload("res://world/vehicles.gd")
 const Fallen = preload("res://world/fallen.gd")
 const Geometry = preload("res://world/geometry.gd")
@@ -27,6 +28,9 @@ var _casters: Dictionary = {}
 var _last := Vector2i(10000, 10000)
 var _horizon := Node3D.new()
 var _plots: Dictionary = {}
+var _density := 1
+var _distance := 1
+var foliage := ShaderMaterial.new()
 var _trunk := CylinderShape3D.new()
 
 
@@ -190,9 +194,9 @@ func _grove(
 	var moisture := Relief.shore(start + Vector2(50, 50)) < 46
 	if moisture:
 		canopy = "tree_thin_dark"
-	for i in 154:
+	for i in 175:
 		var local := Vector2(rng.randf(), rng.randf()) * Atlas.CELL
-		var tree := i >= 60
+		var tree := i >= 60 and i < 165
 		if _reserved(start, local, clearings, 2.5 if tree else 1.28):
 			continue
 		var at := start + local
@@ -203,7 +207,10 @@ func _grove(
 		var model := shrub
 		var scale := rng.randf_range(1.6, 3.3)
 		var tint := Color.WHITE
-		if tree:
+		if i >= 165:
+			model = "fern"
+			scale = rng.randf_range(.78, 1.7)
+		elif tree:
 			if (density < -.59 and i % 4 != 0) or (density < .0 and i % 3 == 0):
 				continue
 			if i % 7 == 0 or (density < -.32 and i % 4 == 0):
@@ -336,7 +343,10 @@ func _prepare_foliage() -> void:
 					tone
 				)
 	_meshes["grass"] = tuft.mesh(true, true)
-	_meshes["pine"] = _pine(Color("43533e"))
+	foliage.shader = preload("res://world/stand.gdshader")
+	foliage.set_shader_parameter("foliage", preload("res://art/district/botany.png"))
+	_meshes["pine"] = Stand.new().tree("pine", 10., foliage)
+	_meshes["fern"] = Stand.new().fern(foliage)
 	for key in [
 		"tree_oak_dark",
 		"plant_bushDetailed",
@@ -358,10 +368,13 @@ func _prepare_foliage() -> void:
 		"stump_oldTall"
 	]:
 		var mesh: Mesh = Geometry.model(key)
-		var material: StandardMaterial3D = _meshes.pine.surface_get_material(0).duplicate()
+		if key.begins_with("tree_"):
+			_meshes[key] = Stand.new().tree(key, mesh.get_aabb().size.y, foliage)
+			continue
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
 		material.albedo_color = Color("b29675") if key.ends_with("_fall") else Color("8a9d78")
-		if key.begins_with("tree_") and not key.ends_with("_fall"):
-			material.albedo_color = Color.WHITE
 		if key.begins_with("rock") or key.begins_with("stump") or key == "log_large":
 			material.albedo_color = Color("ada997")
 		mesh.surface_set_material(0, material)
@@ -369,9 +382,10 @@ func _prepare_foliage() -> void:
 	for key in _meshes:
 		if key == "pine" or key.begins_with("tree_"):
 			_casters[key] = _crown(key)
-			_meshes[key] = _tree_lod(_meshes[key], _casters[key], key)
 	for mesh in _meshes.values():
-		var material: StandardMaterial3D = mesh.surface_get_material(0)
+		var material := mesh.surface_get_material(0) as StandardMaterial3D
+		if not material:
+			continue
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		material.disable_receive_shadows = true
 	var shader := ShaderMaterial.new()
@@ -383,7 +397,7 @@ func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> 
 	var poses: Array[Transform3D] = []
 	var colors := PackedColorArray()
 	var base := Vector2(patch % 2, patch >> 1) * 50
-	for i in 96:
+	for i in 118:
 		var local := base + Vector2(rng.randf(), rng.randf()) * 50
 		if _reserved(start, local, sites, 1.18):
 			continue
@@ -454,45 +468,6 @@ func _crown(key: String) -> ArrayMesh:
 	return silhouette.mesh()
 
 
-# Both index sets live in one surface. Godot selects the simpler outline
-# with distance, without duplicating nodes or adding visible draw calls.
-func _tree_lod(source: Mesh, distant: Mesh, key: String) -> ArrayMesh:
-	var arrays := source.surface_get_arrays(0)
-	var outline := distant.surface_get_arrays(0)
-	arrays[Mesh.ARRAY_TANGENT] = null
-	var first: int = arrays[Mesh.ARRAY_VERTEX].size()
-	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_COLOR, Mesh.ARRAY_NORMAL]:
-		arrays[slot].append_array(outline[slot])
-	if arrays[Mesh.ARRAY_INDEX] == null:
-		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(first))
-	if key.begins_with("tree_") and not key.ends_with("_fall"):
-		# Apply the same palette to both LODs in the copied arrays. The
-		# originals stay untouched across repeated district loads.
-		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		var height := source.get_aabb().size.y
-		var conifer := key.begins_with("tree_pine")
-		var green := Color("465a48") if conifer else Color("717344")
-		for i in colors.size():
-			if colors[i].g > colors[i].r:
-				var gain := (
-					.75 + .33 * vertices[i].y / height + .18 * normals[i].y + .062 * normals[i].x
-				)
-				colors[i] = green * Color(gain, gain, gain)
-			else:
-				colors[i] *= Color(.68, .71, .66)
-		arrays[Mesh.ARRAY_COLOR] = colors
-	var reduced := PackedInt32Array(range(first, arrays[Mesh.ARRAY_VERTEX].size()))
-	var result := ArrayMesh.new()
-	# MultiMesh chooses a level for the batch. Individual instance scales
-	# are absent from that decision, so use the same world error for every tree.
-	var error := .14
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {error: reduced})
-	result.surface_set_material(0, source.surface_get_material(0))
-	return result
-
-
 func _batch(
 	parent: Node, key: String, poses: Array[Transform3D], reach: float, tints := PackedColorArray()
 ) -> void:
@@ -527,8 +502,30 @@ func _batch(
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		shadow.visibility_range_end = 172
 		parent.add_child(shadow)
-	node.visibility_range_end = reach
+	node.set_meta("reach", reach)
+	node.set_meta("cover", key in ["grass", "fern", "plant_bushDetailed", "plant_bushLarge", "grass_leafsLarge"])
+	_adjust_batch(node)
 	parent.add_child(node)
+
+
+func _adjust_batch(node: MultiMeshInstance3D) -> void:
+	var factor: float = [.7,.86,1.][_distance]
+	var reach: float = node.get_meta("reach")
+	if node.get_meta("cover"):
+		node.multimesh.visible_instance_count = ceili(node.multimesh.instance_count * [.43,.74,1.][_density])
+		factor *= [.65,.82,1.][_density]
+	node.visibility_range_end = reach * factor
+
+
+func detail(density: int, distance: int) -> void:
+	if _density == density and _distance == distance:
+		return
+	_density = density
+	_distance = distance
+	for cell in active.values():
+		for node in cell.get_children():
+			if node is MultiMeshInstance3D and node.has_meta("reach"):
+				_adjust_batch(node)
 
 
 # Keep grass deterministic. Hide only the clumps that can intersect a floor.
@@ -688,21 +685,25 @@ func _strip(center: Vector3, east: bool) -> void:
 			var p := center + basis.z * i
 			if east and abs(p.x - round(p.x / 300) * 300) < 7:
 				continue
-			ground.box(p + Vector3.UP * .004, Vector3(.13, .002, 4.68), Color("ccaa60"), basis)
+			var line := p + Vector3.UP * .005
+			var w := basis.x * .065
+			var along := basis.z * 2.34
+			ground.quad(line-w-along, line+w-along, line+w+along, line-w+along, Color("ccaa60"))
 
 
 func _ridges() -> void:
 	# Stagger the faces of three mountain chains. The high chain has
 	# split, snow-lit tops, the near one a ragged fringe of spruce.
 	for layer in 3:
-		var count := 114
+		var count := 189
 		var points: Array[Vector3] = []
 		var radius := 205.0 + layer * 31.0
 		for i in count:
 			var a := TAU * i / count + layer * .156
 			var dir := Vector3(cos(a), 0, sin(a))
 			var relief := .04 * sin(5 * a + layer) + .021 * cos(11 * a + layer * 3.2)
-			var height := .068 + layer * .094 + relief + rng.randf_range(-.024, .032 + layer * .025)
+			var height := .068 + layer * .094 + relief + rng.randf_range(-.014, .018 + layer * .009)
+			height += layer * (.025*sin(a*4.) + .015*sin(a*17.) + .007*cos(a*31.))
 			height *= 1.0 - .62 * pow(maxf(0.0, dir.dot(Vector3(.18, 0, -.984))), 42)
 			points.append(dir * radius + Vector3.UP * radius * height)
 		for i in count:
@@ -761,61 +762,3 @@ func _utility_lines() -> void:
 	cable_run.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cable_run.visibility_range_end = 156
 	add_child(cable_run)
-
-
-func _pine(leaves: Color) -> Mesh:
-	var pine := Geometry.new()
-	pine.beam(Vector3.DOWN * .2, Vector3.UP * 6.1, .2, Color("48342b"), .09, 5)
-	# A folded, asymmetric spray on each bough. The broad inner skirt
-	# closes the canopy from below even when looking up at the trunk.
-	for level in 5:
-		var count := 7 if level < 3 else 5
-		var radius := 2.52 - level * .429
-		var core := Vector3.UP * (2.68 + 1.34 * level)
-		var peak := core + Vector3.UP * (3.1 - .174 * level)
-		var underside := core + Vector3.UP * .28
-		var shade := leaves.darkened(.25 - level * .031)
-		var inner := PackedVector3Array()
-		for j in count:
-			var angle := level * 1.967 + j * TAU / count
-			var axis := Vector3(cos(angle), 0, sin(angle))
-			var reach := radius * (.49 + .105 * sin(j * 7.81 - level))
-			inner.append(core + axis * reach + Vector3.UP * (.13 * sin(j * 2.37 + level)))
-		for j in count:
-			var left := inner[j]
-			var right := inner[(j + 1) % count]
-			var axis := (left.lerp(right, .57) - core).normalized()
-			var width := .92 + .17 * cos(j * 7.25 + level)
-			var tip := (
-				core + axis * radius * width + Vector3.UP * (.03 + .49 * sin(j * 4.07 + level))
-			)
-			var crest := tip.lerp(peak, .39) + Vector3.UP * .24
-			var tint := leaves.lightened(.031 * level).darkened(.058 * (j % 4))
-			pine.tri(underside, right, left, shade)
-			pine.tri(left, right, tip, shade)
-			pine.tri(peak, left, crest, tint)
-			pine.tri(peak, crest, right, tint.darkened(.13))
-			pine.tri(crest, left, tip, tint.lightened(.039))
-			pine.tri(crest, tip, right, tint.darkened(.085))
-	# Flared roots break up the vertical trunks. Only the detailed LOD
-	# contains these faces. Keep the collision radius unchanged.
-	for i in 5:
-		var axis := Vector3.RIGHT.rotated(Vector3.UP, i * 2.42)
-		var end := axis * (.56 + .19 * sin(i * 2.84 + 1.3)) - Vector3.UP * .12
-		var rib := axis.cross(Vector3.UP) * .18
-		var top := axis * .14 + Vector3.UP * (.78 + sin(i) * .29)
-		pine.tri(top, end, rib - Vector3.UP * .14, Color("423027"))
-		pine.tri(top, -rib - Vector3.UP * .14, end, Color("5d4934"))
-	pine.sorrel(Vector3(-.26, -.064, .24), 2.8, 1.33)
-	# Broken low limbs below the first skirt.
-	for j in 3:
-		var start := Vector3.UP * (1.79 + .37 * j)
-		pine.beam(
-			start,
-			start + Vector3(.66, .24, 0).rotated(Vector3.UP, j * 2.31),
-			.075,
-			Color("44352b"),
-			.019,
-			3
-		)
-	return pine.mesh()

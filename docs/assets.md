@@ -155,3 +155,7 @@ The full shortlist follows. Except for the assets documented above, these remain
 | Surfaces and weather | [Poly Haven](https://polyhaven.com/textures), [GDQuest Sky](https://github.com/gdquest-demos/godot-4-stylized-sky) (MIT shader, exclude noncommercial art), Gennai [rain](https://gennai.itch.io/free-rain-vfx-godot-4) and [fog](https://gennai.itch.io/free-fog-vfx-godot-4), [Stylized Water Lite](https://tinylanterndev.itch.io/stylized-water) |
 | VFX | [Antxxn](https://antxxnassets.itch.io/lowpoly-vfx-godot4-free), [PYROLUX Lite](https://gennai.itch.io/pyrolux-lite), Kenney [Smoke](https://kenney.nl/assets/smoke-particles) and [Particle Pack](https://kenney.nl/assets/particle-pack) |
 | Icons | [Game Icons](https://game-icons.net/) (check each artist for CC BY 3.0 or CC0) |
+
+## District renewal · 0.6.3
+
+The 2048 × 2048 textures in `game/art/district` are original AfterFallZ assets. No external texture pack or marketplace files are required. The offline source generators use NumPy, SciPy and Pillow. Run `python3 tools/district_materials.py` and `python3 tools/forest_atlas.py` to regenerate. The color maps carry roughness in alpha. Relief maps store tangent-space XY and metallic in B. Soil and asphalt are dielectrics. The workshop atlas covers timber, mineral surfaces, oxidized metal and fabric. Godot uses mipmapped ETC2 on Android. The tree silhouettes, individual boughs and ferns share the cutout atlas and procedural meshes in `stand.gd`. Existing furnishings, foliage props and debris retain the original licensed sources listed above.
