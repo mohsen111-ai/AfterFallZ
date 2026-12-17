@@ -1,3 +1,53 @@
+# AfterFallZ 0.6.3 · District renewal
+
+[Download the signed ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.3-arm64.apk) · [Verify the checksum](https://github.com/mohsen111-ai/AfterFallZ/blob/downloads/SHA256SUMS)
+
+The first view uses the exported game resources extracted from the APK. It shows a fresh game on Medium at 1440 × 720 with touch input emulated. The desktop Vulkan driver decoded the Android ETC2 maps to RGBA for display.
+
+![Starting a new game with the touch controls](gallery/v63-start.webp)
+
+The remaining 0.6.3 views use High at 1280 × 720 with the HUD hidden. The [capture script](../tests/district_gallery.gd) sets the camera, game clock, weather and power state. All views were captured in Godot 4.6.3 with the Mobile renderer on software Vulkan. Android performance still needs testing.
+
+![The approach to Alder Creek along Highway 17](gallery/v63-road.webp)
+
+## Alder Flats
+
+The first flight opens onto the radio room and balcony. Cross the landing for the stairs to the bedrooms on the third floor.
+
+![Three-storey brick walk-up](gallery/v63-flats.webp)
+![Ground floor sitting room and letter](gallery/v63-flatroom.webp)
+![The stairs up from the kitchen](gallery/v63-flight.webp)
+![View from the balcony toward the clinic](gallery/v63-balcony.webp)
+
+## West and east of the crossroads
+
+The manor has two separate garden entrances. The print shop opposite has living quarters above the counter. East of town, the loading hall faces the ranger’s house.
+
+![The abandoned manor and its sunrooms](gallery/v63-manor.webp)
+![The print shop](gallery/v63-studio.webp)
+![Ridge Freight and the loading bay](gallery/v63-freight.webp)
+![The ranger’s house and open garage](gallery/v63-loft.webp)
+![Attic bedroom below the ridge](gallery/v63-attic.webp)
+
+## Off the main road
+
+![Mixed woodland looking down to the valley](gallery/v63-timber.webp)
+![A closer view under the pines](gallery/v63-pine.webp)
+![Late light across Mill Pond](gallery/v63-pond.webp)
+![The pump house cellar by flashlight](gallery/v63-cellar.webp)
+
+## Weather and light
+
+![Rain on the forecourt](gallery/v63-rain.webp)
+![Powered station at night](gallery/v63-night.webp)
+![The junction before sunrise](gallery/v63-dawn.webp)
+
+## Advanced graphics
+
+![Advanced controls with the High defaults](gallery/v63-graphics.webp)
+
+---
+
 # AfterFallZ 0.6.2 · Alder Creek
 
 ![View from the convoy to the clock tower, market and Willow Bridge turn](gallery/v62-crossing.webp)

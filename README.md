@@ -1,8 +1,14 @@
 # AfterFallZ
 
-AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.2** gives Alder Creek distinct shopfronts, a mountain skyline, changing indoor sunlight and more detailed infected. This source update includes the driving and homestead systems from 0.6.1.
+AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.3** rebuilds 16 addresses in the existing 1 × 1 km district. Six new plans bring the district to 17 layouts across 36 buildings and eight camps. The red starter house, electrical route, vehicle collection and player-built homesteads remain in place.
 
-[See the district before and after, driving and homesteads](docs/gallery.md) · [Asset register](docs/assets.md)
+[Download the 0.6.3 ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.3-arm64.apk) · [See the 0.6.3 in-engine screenshots](docs/gallery.md) · [Asset register](docs/assets.md)
+
+### A route through the renovated district
+
+Head north from the pumps. The first house on the right has stairs down to a cellar. Turn on the flashlight and check the wall by the barrels. Across the highway, Alder Flats has three floors. Find the tenant list by the sofa, climb to the radio room and walk out onto the balcony. The next staircase is on the opposite side of the building.
+
+At the crossroads, turn west for the manor and print shop. The sunrooms have their own entrances. East of the crossing, check the freight garage and the ranger’s attic. Search drawers, desks and supply cases upstairs as well as downstairs. Each remodeled address has its own letter. A previous save keeps the same container IDs and already looted containers remain empty.
 
 ## Mercy Pass and Alder Creek
 
@@ -137,7 +143,7 @@ Food and water decline during play. An empty meter costs health. Eat beans or oa
 
 ### Streaming
 
-The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props, structures and dropped items load in a separate 3 × 3 neighborhood. Identical pieces in a 24 m block share one MultiMesh. Placing or removing a floor updates nearby grass clumps. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, a grove or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
+The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props, structures and dropped items load in a separate 3 × 3 neighborhood. Identical pieces in a 24 m block share one MultiMesh. Placing or removing a floor updates nearby grass clumps. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, grove collision, grove rendering or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
 
 ### Performance
 
@@ -146,10 +152,28 @@ Start with **Medium**, **60** and **Diagnostics** on. The FPS limit sets a ceili
 | Preset | 3D scale limit | Shadow distance | MSAA |
 |---|---|---|---|
 | Low | 65%, up to 640 px tall | Off | Off |
-| Medium | 83%, up to 800 px tall | 28 m | Off |
-| High | 100%, up to 960 px tall | 39 m | 2× |
+| Medium | 83%, up to 800 px tall | 26 m | Off |
+| High | 100%, up to 960 px tall | 40 m | 2× |
 
 The UI stays at the screen resolution. Medium and High use one shadow map with a gradual distance fade to avoid the visible jump in detail near the camera.
+
+**Settings → Frame limit** cycles through 30, 60, 90 and 120 FPS. The corresponding frame budgets are 33.33, 16.67, 11.11 and 8.33 ms. Android and the active display refresh mode can limit delivery below the selected cap. **Advanced Graphics** shows the reported refresh rate when available. It allows separate changes to 3D resolution, shadow distance, ground cover, draw distance, texture mip bias, MSAA and adaptive resolution. Selecting a preset clears overrides. Texture detail controls the sampled mip level. All levels share the same installed assets.
+
+Adaptive resolution is off by default. When enabled, sustained slow frames reduce the selected render scale in 8% steps down to 76% of that scale, subject to the engine floor. Recovery needs three stable measurement windows. If Android itself is capping delivery, reducing resolution may only blur the scene. Check the displayed Hz first.
+
+#### 0.6.3 workload check
+
+We compared the same ten cloudy views at 896 × 504 with Godot 4.6.3 Mobile on software Vulkan. The lower resolution affects distance-based mesh selection, so compare only rows within this table.
+
+| Version and preset | Visible primitives | Shadow primitives | Visible draws |
+|---|---:|---:|---:|
+| 0.6.2 High | 78,284 | 26,089 | 68.8 |
+| 0.6.3 High | 54,661 | 24,703 | 70.4 |
+| 0.6.3 Medium | 50,724 | 21,018 | 62.8 |
+
+The interior view fell from 104,275 to 74,692 visible primitives. Trim, grass blades and tree boughs lose detail at distance. Solid walls and slabs can occlude rooms, furnishings stop drawing at 26 m, and simplified meshes cast shadows. The detailed terrain shaders, cutout foliage, MSAA and flashlight still cost GPU time. In three separate headless sweeps the 95th percentile streaming job took 2.00–2.38 ms, with worst jobs of 8.77–47.28 ms. Those timings cover the streaming call alone on the cloud CPU. They exclude rendering, full frame time and Android scheduling.
+
+For the Infinix GT 30 Pro, compare a fixed route at 60, 90 and 120 FPS with adaptive resolution off. Record the average, 1% low, peak milliseconds and 3D scale through the forest, the town and the stairwell, then repeat after 15 minutes. Repeat one run at 75% resolution with MSAA off. A large gain points to GPU workload. If the frame time barely changes, check display mode, CPU work and streaming stalls. Phone performance and sustained 120 FPS remain unverified.
 
 ## Running and testing
 
@@ -200,6 +224,12 @@ The Android preview workflow runs manually from Actions when on the default bran
 The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The export script creates or reuses a **development-only** PKCS12 at `$XDG_DATA_HOME/AfterFallZ-keys/preview.p12` (default data directory `~/.local/share`) or the path in AFZ_PREVIEW_KEY. Keep the file outside the repository. The preview uses a conventional test password. Never reuse this key for a public release.
 
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
+
+### 0.6.3 regression checks
+
+The district sweep validates all 100 cells, patrol paths and distinct letters at the 16 remodeled addresses. The renewal suite drives the player collision body up and down stairs, checks balcony and garage shelter, validates roofs, reloads a dropped pack upstairs and restores a cellar save. It also checks version 7 migration, frame limits, graphics overrides and adaptive resolution.
+
+For screenshots run `tests/district_gallery.gd` with `AFZ_QUALITY=HIGH`, a 1280 × 720 viewport, `--fixed-fps 60` and an existing `AFZ_REPORT` directory. To capture selected views set `AFZ_ONLY=flats,manor,timber`. Use `tests/start_view.gd` to capture a new game with its touch controls.
 
 ### Phase 6 device checks
 
