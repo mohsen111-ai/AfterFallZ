@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+HOME="$PWD" blender -b -t 2 --disable-autoexec sources/Mara-Face.blend --python-exit-code 1 -P src/bake.py > bake.log 2>&1 || { tail -16 bake.log;exit 1; }
+tail -3 bake.log

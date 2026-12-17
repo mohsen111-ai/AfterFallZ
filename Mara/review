@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+export HOME=$PWD
+cd src
+if [ "${GEOM:-1}" = 1 ]; then python3 assemble.py; fi
+blender -t 4 -b --factory-startup --python-exit-code 1 -P studio.py -- "$@" > "../$1.log" 2>&1 || { tail -18 "../$1.log";exit 1; }
+grep 'Saved:\|Time: [[:digit:]]\+:.*Saving:\|Error' "../$1.log"|tail -10
