@@ -184,6 +184,8 @@ static func _post(shell: Geometry, trim: Geometry) -> void:
 static func garden(trim: Geometry, style: int) -> void:
 	# Slope the plants along each fence line and keep the path open.
 	for s in [-1, 1]:
+		if style == 12 or (style in [13, 14] and s > 0):
+			continue
 		for i in 7:
 			var w := sin(i * 1.72 + style * 4.92 + s)
 			var p := Vector3(s * (7.39 + .37 * w), -.052, 6.82 - i * 1.51)

@@ -202,8 +202,15 @@ func _settings() -> void:
 func _graphics() -> void:
 	var p := size * .5 - Vector2(510, 310)
 	_label("ADVANCED GRAPHICS", p, 47, WHITE, HEAD)
-	var labels := ["3D resolution", "Shadows", "Ground cover", "Draw distance",
-		"Texture detail", "Anti-aliasing", "Adaptive resolution"]
+	var labels := [
+		"3D resolution",
+		"Shadows",
+		"Ground cover",
+		"Draw distance",
+		"Texture detail",
+		"Anti-aliasing",
+		"Adaptive resolution"
+	]
 	for i in labels.size():
 		var key: String = Graphics.CONTROLS.keys()[i]
 		var options: Array = Graphics.CONTROLS[key]
@@ -216,17 +223,28 @@ func _graphics() -> void:
 		btn.add_theme_font_size_override("font_size", 26)
 		btn.add_theme_color_override("font_color", WHITE)
 		btn.text = _choice(prefs[key])
-		btn.pressed.connect(func():
-			var next: Variant = options[(options.find(prefs[key]) + 1) % options.size()]
-			btn.text = _choice(next)
-			changed.emit(key, next)
+		btn.pressed.connect(
+			func():
+				var next: Variant = options[(options.find(prefs[key]) + 1) % options.size()]
+				btn.text = _choice(next)
+				changed.emit(key, next)
 		)
 		add_child(btn)
-	_label("Changing the graphics preset resets manual detail choices.", p + Vector2(0, 498), 24, FADED)
+	_label(
+		"Changing the graphics preset resets manual detail choices.", p + Vector2(0, 498), 24, FADED
+	)
 	var refresh := DisplayServer.screen_get_refresh_rate()
 	var rate := "%d Hz display" % roundi(refresh) if refresh > 0. else "Display rate unavailable"
-	_label("%s     /     %d FPS limit     /     %.2f ms per frame" % [rate, prefs.fps, 1000./prefs.fps], p+Vector2(0,564),26,WHITE)
-	_button("DONE","back",p+Vector2(777,552),true,241)
+	_label(
+		(
+			"%s     /     %d FPS limit     /     %.2f ms per frame"
+			% [rate, prefs.fps, 1000. / prefs.fps]
+		),
+		p + Vector2(0, 564),
+		26,
+		WHITE
+	)
+	_button("DONE", "back", p + Vector2(777, 552), true, 241)
 
 
 func _choice(value: Variant) -> String:

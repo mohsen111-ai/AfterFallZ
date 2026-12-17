@@ -189,11 +189,11 @@ func _apply_settings() -> void:
 		aa = 1 if prefs.quality == "HIGH" else 0
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][aa]
 	get_viewport().use_occlusion_culling = true
-	var bias: float = [1.35,.53,0.][Graphics.tier(prefs, "textures")]
+	var bias: float = [1.35, .53, 0.][Graphics.tier(prefs, "textures")]
 	Relief.surfaces("mip_bias", bias)
-	district.landscape.foliage.set_shader_parameter("mip_bias", bias*.62)
+	district.landscape.foliage.set_shader_parameter("mip_bias", bias * .62)
 	var distance := Graphics.tier(prefs, "distance")
-	district.weather.view_range = [118.,148.,174.][distance]
+	district.weather.view_range = [118., 148., 174.][distance]
 	district.landscape.detail(Graphics.tier(prefs, "foliage"), distance)
 	graphics.reset()
 	_render_scale()
@@ -209,7 +209,7 @@ static func scale_for(quality: String, height: int) -> float:
 func _render_scale() -> void:
 	var scale_3d := scale_for(prefs.quality, get_window().size.y)
 	if prefs.resolution != "PRESET":
-		scale_3d = [.6,.75,.9,1.][Graphics.tier(prefs, "resolution")]
+		scale_3d = [.6, .75, .9, 1.][Graphics.tier(prefs, "resolution")]
 	get_viewport().scaling_3d_scale = maxf(.25, scale_3d * graphics.factor)
 
 
@@ -300,7 +300,7 @@ func _begin(resume: bool) -> void:
 		var xz := Vector2(run.position.x, run.position.z)
 		var land_y := Relief.height(xz)
 		# Older flat-world saves can now be below a hill. Keep the same X/Z.
-		if walker.position.y < land_y:
+		if walker.position.y < land_y and not PassScene.Atlas.in_cellar(walker.position):
 			walker.position.y = land_y + .03
 		walker.torch.visible = run.flashlight
 		walker.set_crouch(run.crouched)
@@ -572,8 +572,7 @@ func _process(delta: float) -> void:
 	var flat := Vector2(walker.position.x, walker.position.z)
 	var weather := district.weather
 	var inside := (
-		PassScene.Atlas.surface_at(walker.position) == &"wood"
-		or builder.floor_at(walker.position, true)
+		PassScene.Atlas.sheltered(walker.position) or builder.floor_at(walker.position, true)
 	)
 	weather.tick(
 		delta,

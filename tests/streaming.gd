@@ -114,6 +114,7 @@ func _check() -> void:
 	var people := 0
 	var fleet := {}
 	var styles := {}
+	var letters := {}
 	var species := {}
 	var entries := 0
 	var camps := 0
@@ -198,6 +199,16 @@ func _check() -> void:
 				var body: StaticBody3D = site.get_child(0)
 				var containers := {}
 				for shape in body.get_children():
+					if (
+						shape.has_meta("field")
+						and str(shape.get_meta("field")).ends_with("/Read note")
+					):
+						var key_name: String = shape.get_meta("field").get_slice("/", 0)
+						_require(
+							preload("res://world/sites.gd").NOTES.has(key_name),
+							"Letter text at " + key_name
+						)
+						letters[key_name] = true
 					if shape.has_meta("cache"):
 						var name: String = shape.get_meta("cache")
 						_require(
@@ -236,7 +247,8 @@ func _check() -> void:
 		outfits.size()
 	)
 	_require(fleet.size() == 4 and species.size() >= 7, "Vehicle and tree variety")
-	_require(styles.size() == 11, "All six homes, three shops, camp and ruin appear")
+	_require(letters.size() == 16, "Each rebuilt address has a distinct letter")
+	_require(styles.size() == 17, "All original layouts and six new floor plans appear")
 	_require(people == 40 and outfits.size() == 16, "All fallen survivor placements and variations")
 	_require(visited.size() == 100 and peak <= 25, "District coverage and memory bounds")
 	_require(entries == 36 and camps == 8, "All authored sites present exactly once")

@@ -20,6 +20,23 @@ const ENTRIES := {
 	"South pool": Vector2(105, 293)
 }
 const NOTES := {
+	"18,-146": "20 OCT   /   FLAT 6\nWe drew numbers for the last two seats on the bus. I got one. I gave it to the woman who carried Mum up here.",
+	"-17,54": "14 OCT   /   NIGHT SHIFT\nIf you take my truck, leave the keys at the petrol station. The spare tyre is good for another fifty miles.",
+	"18,86": "16 OCT   /   PRINT ORDER\nThirty handbills for a little black dog. The owner came back just before closing. She wants the picture changed to one of her husband.",
+	"134,156": "18 OCT   /   HIGH WATER\nThe farmer is still there. Saw his torch from the attic last night. Two flashes, then three. Take the rope if you go.",
+	"319,-119": "17 OCT   /   EASTGATE\nI finally took the covers off the dining chairs. We had twelve people for supper. Everyone brought a tin.",
+	"282,-79": "19 OCT   /   MANIFEST\nThe crates marked blankets are full of bottled water. The loading door sticks. Do not let it close behind you.",
+	"-282,-330": "16 OCT   /   RIDGE PATROL\nHal took the dogs and left his keys in the lock. Smoke is close enough to taste now. I am heading south.",
+	"-319,-367": "15 OCT   /   CALL FOR COPY\nThe clinic wants numbered tickets. Start at 400 this time. The queue goes round the corner.",
+	"280,380": "20 OCT   /   LOWFIELDS\nWe sleep in the old library now. It has its own way out. Leave one chair facing the window for the watch.",
+	"-18,416": "19 OCT   /   THIRD FLOOR\nThe children painted a white cross on the roof, just like the one on the clinic. No helicopters today.",
+
+	"flats": "17 OCT   /   TENANT LIST\nRoom 3 is empty. Mrs. Ellis took both boys to the market. The radio upstairs still picks up the relay at dawn. Leave it on.\n— Caretaker",
+	"estate": "18 OCT   /   HOUSE BOOK\nSet the table for four again. The ambulance came back with no one in it. I left the last case in the sunroom by the bookcase.",
+	"warden": "16 OCT   /   FIRE WATCH\nSmoke on the north ridge. Three cars stalled on the logging road. I took the dogs to the far side of Willow Bridge.\n— Hal",
+	"freight": "17 OCT   /   WAYBILL 39\nReturn the empty drums. Keep one in the yard for clean water. The last shipment is still sitting under the half-open door.",
+	"press": "18 OCT   /   LAST EDITION\nDo not print the evacuation route. The bridge was closed at noon. We are running the missing persons list on both sides.",
+	"pump": "19 OCT   /   MAINTENANCE CARD\nWest intake shut off. We filled the three barrels before the river turned. The taps upstairs run dry now.",
 	"dispatch":
 	(
 		"17 OCT   /   LAST MILE DISPATCH\n"

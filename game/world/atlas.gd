@@ -57,6 +57,34 @@ const LOTS := [
 	[-406, -37, 2, 6],
 	[68, -296, 1, 6]
 ]
+# Layout overrides leave the original lot IDs, save keys and patrol anchors intact.
+const RENOVATED := {
+	"18,-52": 16,
+	"-18,-73": 11,
+	"-44,-84": 12,
+	"44,-84": 14,
+	"46,-119": 13,
+	"-46,-119": 15,
+	"18,-146": 11,
+	"-17,54": 13,
+	"18,86": 15,
+	"134,156": 13,
+	"319,-119": 12,
+	"282,-79": 14,
+	"-282,-330": 13,
+	"-319,-367": 15,
+	"280,380": 12,
+	"-18,416": 11,
+	"-205,315": 2
+}
+# The old pump house is aligned over this single 5 m terrain quad.
+const CELLAR := Rect2(15, -55, 5, 5)
+
+
+static func in_cellar(p: Vector3) -> bool:
+	return p.y < 0 and CELLAR.has_point(Vector2(p.x, p.z))
+
+
 # One worthwhile find in each occupied building. The same addresses drive
 # the patrols, so a supply case cannot silently move to an unguarded lot.
 const GUARDED := {
@@ -111,4 +139,30 @@ static func surface_at(foot: Vector3) -> StringName:
 		var delta := (p - Vector2(lot[0], lot[1])).abs()
 		if delta.x <= 5 and delta.y <= 5:
 			return &"wood"
+		if maxf(delta.x, delta.y) > 9.5:
+			continue
+		var design: int = RENOVATED.get("%d,%d" % [lot[0], lot[1]], -1)
+		var local := (p - Vector2(lot[0], lot[1])).rotated(lot[2] * PI / 2)
+		if design == 12 and absf(local.x) <= 9.32 and local.y >= -4 and local.y <= 3.1:
+			return &"wood"
+		if design in [13, 14] and Rect2(5, -4.39, 4.42, 8.98).has_point(local):
+			return &"concrete"
+		if design in [11, 12] and foot.y > 3 and Rect2(-4.61, 5, 9.22, 2).has_point(local):
+			return &"wood"
 	return &"grass"
+
+
+static func sheltered(p: Vector3) -> bool:
+	var floor_type := surface_at(p)
+	if floor_type == &"concrete":
+		return not PAD.has_point(Vector2(p.x, p.z))
+	if floor_type != &"wood":
+		return false
+	if p.y > 3:
+		# Upper balconies are outdoors.
+		for lot in LOTS:
+			var offset := (Vector2(p.x, p.z) - Vector2(lot[0], lot[1])).abs()
+			if maxf(offset.x, offset.y) <= 5:
+				return true
+		return false
+	return true

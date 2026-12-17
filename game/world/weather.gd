@@ -80,14 +80,19 @@ func _room_light(eye: Vector3, gate: Dictionary = {}) -> void:
 		if d > 100:
 			continue
 		var orientation := Basis(Vector3.UP, lot[2] * PI / 2)
-		center.y = 0
+		# Reuse a single pair of lights on the occupied storey. Cellars
+		# have only the player's beam and a little indirect skylight.
+		if eye.y < .1:
+			return
+		var level := clampi(floori(eye.y / 3.2), 0, 2)
+		center.y = level * 3.2
 		var scale := (.15 + daylight * .85) * (1 - smoothstep(49, 100, d))
 		_bounce.position = center + orientation * Vector3(.26, 2.03, 3.64)
 		_skylight.position = center + orientation * Vector3(-4.1, 2.21, 2.13)
-		_bounce.light_energy = scale * 3.84
-		_skylight.light_energy = scale * 2.84
+		_bounce.light_energy = scale * 4.31
+		_skylight.light_energy = scale * 3.42
 		var threshold := center + orientation.z * 5.
-		_bounce.visible = shutter.distance_to(Vector2(threshold.x, threshold.z)) > .1
+		_bounce.visible = shutter.distance_to(Vector2(threshold.x, threshold.z)) > .1 or level > 0
 		_skylight.visible = true
 		return
 
@@ -111,6 +116,7 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	forecast = b if t > .5 else a
 	rain = lerpf(float(a == "Rain"), float(b == "Rain"), t)
 	Relief.surfaces("wet", rain)
+	get_parent().landscape.foliage.set_shader_parameter("gust", 1. + rain * .88)
 	Relief.road().set_shader_parameter("rain", rain)
 	Relief.road().set_shader_parameter("day", daylight)
 	var fog := lerpf(float(a == "Fog"), float(b == "Fog"), t)
@@ -121,11 +127,13 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	_sky.set_shader_parameter("cloud_cover", cloud)
 	_sky.set_shader_parameter("warmth", warm)
 	_sky.set_shader_parameter("shift", fposmod(hours, 128) * .5)
-	_env.ambient_light_color = Color("88a9df").lerp(Color("a9c6e5"), daylight)
-	_env.ambient_light_energy = lerpf(.51, .64 + cloud * .12, daylight) * brightness
+	_env.ambient_light_color = Color("889fce").lerp(
+		Color("b4c7df").lerp(Color("bed0df"), cloud), daylight
+	)
+	_env.ambient_light_energy = lerpf(.48, .54 + cloud * .13, daylight) * brightness
 	_env.background_energy_multiplier = brightness
 	_env.fog_light_color = Color("435879").lerp(
-		Color("8da9bc").lerp(Color("ecb28d"), warm * .49), daylight
+		Color("8ea8b4").lerp(Color("efbc8f"), warm * .64), daylight
 	)
 	var hills := Relief.ranges()
 	hills.set_shader_parameter("haze", _env.fog_light_color)
@@ -141,7 +149,7 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	direction.y = maxf(.21, direction.y)
 	_sun.look_at(-direction, Vector3.UP)
 	_sun.light_energy = (
-		lerpf(.28, 2.32, daylight)
+		lerpf(.29, 2.52, daylight)
 		* (1 - cloud * .58)
 		* (1 - .86 * (1 - smoothstep(0, .16, absf(altitude))))
 	)
@@ -150,7 +158,7 @@ func refresh(hours: float, brightness: float, power: bool) -> void:
 	Relief.house().set_shader_parameter(
 		"sunlight", daylight * (1. - cloud * .87) * smoothstep(.0, .21, altitude)
 	)
-	_sun.shadow_opacity = (.28 + .55 * daylight) * (1 - cloud * .53)
+	_sun.shadow_opacity = (.31 + .53 * daylight) * (1 - cloud * .4)
 	for lamp in _lamps:
 		lamp.visible = power and daylight < .8
 		lamp.light_energy = (1 - daylight) * 3.8
@@ -166,7 +174,7 @@ func _precipitation() -> void:
 	var palette := ShaderMaterial.new()
 	palette.shader = RAIN_SHADER
 	var streak := QuadMesh.new()
-	streak.size = Vector2(.014, .35)
+	streak.size = Vector2(.019, .37)
 	streak.material = palette
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D

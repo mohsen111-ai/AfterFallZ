@@ -109,16 +109,71 @@ func _surface_tiles() -> PackedVector2Array:
 	for i in range(0, _vertices.size(), 3):
 		var c := _colors[i]
 		var tile := Vector2.ZERO
-		if c.b >= c.r * .96 and c.g >= c.r * .945 and c.r < .53:
+		# Painted siding and plaster are dielectric even when blue or grey.
+		var edge := (_vertices[i + 1] - _vertices[i]).cross(_vertices[i + 2] - _vertices[i])
+		if edge.length_squared() > .86 and absf(_normals[i].y) < .1:
+			tile = Vector2.RIGHT
+		elif c.b >= c.r * .96 and c.g >= c.r * .945 and c.r < .53:
 			tile = Vector2.DOWN
 		elif c.g > c.r * 1.14 or (c.r > .58 and c.b < c.r * .44):
 			tile = Vector2.ONE
 		elif absf(c.r - c.b) < .112 or c.r > .65:
 			tile = Vector2.RIGHT
 		uv[i] = tile
-		uv[i+1] = tile
-		uv[i+2] = tile
+		uv[i + 1] = tile
+		uv[i + 2] = tile
 	return uv
+
+
+# Preserve every wall, roof and sill, but skip narrow trim at a distance.
+# Keep the shadow caster separate so removing detail never opens holes
+# in the camera depth pass or requires another visible draw.
+func bake_shell(parent: Node3D, material: Material) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _vertices
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_TEX_UV] = _surface_tiles()
+	var coarse := PackedInt32Array()
+	var shadow := PackedInt32Array()
+	for i in range(0, _vertices.size(), 3):
+		var area2 := (
+			(_vertices[i + 1] - _vertices[i])
+			. cross(_vertices[i + 2] - _vertices[i])
+			. length_squared()
+		)
+		if area2 > .0049:
+			for k in 3:
+				coarse.append(i + k)
+		if area2 > .055:
+			for k in 3:
+				shadow.append(i + k)
+	var shell := ArrayMesh.new()
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(_vertices.size()))
+	var lods := {}
+	if coarse.size() > 0 and coarse.size() < _vertices.size():
+		lods[.119] = coarse
+	shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	var node := MeshInstance3D.new()
+	node.mesh = shell
+	node.material_override = material
+	node.visibility_range_end = 168
+	parent.add_child(node)
+	if shadow.is_empty():
+		return
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var simple := ArrayMesh.new()
+	var proxy := MeshInstance3D.new()
+	arrays[Mesh.ARRAY_INDEX] = shadow
+	arrays[Mesh.ARRAY_TEX_UV] = null
+	arrays[Mesh.ARRAY_NORMAL] = null
+	arrays[Mesh.ARRAY_COLOR] = null
+	simple.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	proxy.mesh = simple
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	proxy.visibility_range_end = 109
+	node.add_child(proxy)
 
 
 func mesh(lit := true, double_sided := false, textured := false) -> ArrayMesh:
@@ -144,10 +199,15 @@ func mesh(lit := true, double_sided := false, textured := false) -> ArrayMesh:
 
 
 func bake(
-	parent: Node3D, lit := true, shadows := true, distance := 0.0, surface: Material = null
+	parent: Node3D,
+	lit := true,
+	shadows := true,
+	distance := 0.0,
+	surface: Material = null,
+	textured := false
 ) -> void:
 	var node := MeshInstance3D.new()
-	node.mesh = mesh(lit, false, surface != null and parent.has_method("_prop"))
+	node.mesh = mesh(lit, false, textured)
 	node.material_override = surface
 	node.visibility_range_end = distance
 	if not shadows:

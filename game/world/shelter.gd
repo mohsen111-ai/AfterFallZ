@@ -47,14 +47,26 @@ func build(design: int) -> void:
 			_home()
 		else:
 			_shop()
+	_finish(design)
+
+
+func _finish(design: int) -> void:
 	var material := Relief.weathered() if design == 6 else Relief.house()
-	_shell.bake(self, true, true, 168, material)
+	_shell.bake_shell(self, material)
 	if design != 6:
 		_inside.bake_indirect()
 		# Small exterior fixtures share the nearby batch, outside the
 		# indoor light bake and the directional shadow pass.
 		_inside.append(_trim)
-	_inside.bake(self, true, false, 46, material)
+	_inside.bake(self, true, false, 26, material, true)
+	if design != 6:
+		# Conservative occlusion only where every design has a solid rear wall.
+		var rear := OccluderInstance3D.new()
+		var opaque := BoxOccluder3D.new()
+		opaque.size = Vector3(9.72, 3.03, .1)
+		rear.occluder = opaque
+		rear.position = Vector3(0, 1.58, -5)
+		add_child(rear)
 	# Only mesh resources are needed after baking the reusable design.
 	_shell = null
 	_inside = null
@@ -87,7 +99,7 @@ func _prop(key: String, foot: Vector3, factor: float, angle := 0.0, cache := "")
 	if _design != 6:
 		# Baked contact patches ground furniture even with shadows disabled.
 		_inside.box(
-			Vector3(foot.x, .024, foot.z),
+			Vector3(foot.x, foot.y + .003, foot.z),
 			Vector3(size.x + .06, .004, size.z + .07),
 			Color("49392f"),
 			Basis(Vector3.UP, angle)
@@ -106,11 +118,13 @@ func _paint() -> Color:
 	return PAINT[_design]
 
 
-func _walls() -> void:
+func _walls(remodel := false) -> void:
 	var paint: Color = _paint()
 	# Timber shell, sun-bleached siding, cut-out entrance and boarded windows.
-	_shell.box(Vector3(0, -.055, 0), Vector3(10.2, .14, 10.2), WOOD)
-	_shell.box(Vector3(0, 3.24, 0), Vector3(10.6, .22, 10.6), IRON)
+	if _style != 16:
+		_shell.box(Vector3(0, -.055, 0), Vector3(10.2, .14, 10.2), WOOD)
+	if not remodel:
+		_shell.box(Vector3(0, 3.24, 0), Vector3(10.6, .22, 10.6), IRON)
 	_wall(Vector3(0, 1.6, -5), Vector3(10, 3.2, .18), paint)
 	_wall(Vector3(0, 2.82, 5), Vector3(10, .76, .18), paint)
 	for side in [-1, 1]:
@@ -141,7 +155,7 @@ func _walls() -> void:
 	_shell.box(Vector3(0, 2.45, 5), Vector3(2.22, .16, .31), TRIM)
 	# Hand-laid boards and exposed beams.
 	var wood: Color = [Color("976c49"), Color("816b55"), Color("95775b")][_design % 3]
-	for i in 25:
+	for i in 0 if _style == 16 else 25:
 		for j in 7:
 			var center := Vector3(-4.8 + i * .4, .023, -4.2 + j * 1.4)
 			var along := Vector3.FORWARD * .7
@@ -153,11 +167,11 @@ func _walls() -> void:
 				center + across - along,
 				wood.darkened(.025 * ((i * 7 + j) % 5))
 			)
-	for i in 6:
+	for i in 0 if remodel else 6:
 		_inside.box(Vector3(0, 3.04, 2 * i - 4.97), Vector3(9.86, .21, .16), WOOD)
 	_shell.box(Vector3(0, .005, 7.65), Vector3(2.24, .026, 5.3), Color("91846c"))
 	_shell.box(Vector3(0, .03, 5.49), Vector3(1.62, .03, .72), WOOD)
-	if _design < 3:
+	if _design < 3 and not remodel:
 		_porch()
 	elif _design == 5:
 		for x in [-4.26, -1.46, 1.46, 4.26]:
@@ -167,6 +181,8 @@ func _walls() -> void:
 	Facades.garden(_trim, _style)
 	# An abandoned yard with a gap at the lane.
 	for x in [-8, 8]:
+		if _style in [13, 14] and x > 0 or _style == 12:
+			continue
 		for z in [-6, -3, 0, 3, 6]:
 			_shell.box(Vector3(x, .69, z), Vector3(.15, 1.38, .15), WOOD)
 		for y in [.48, 1.02]:

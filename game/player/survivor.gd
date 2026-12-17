@@ -15,7 +15,7 @@ const POOLS := {
 const PATH := "user://district.save"
 const BACKUP := PATH + ".previous"
 const Home = preload("res://building/homestead.gd")
-const VERSION := 7
+const VERSION := 8
 const FIELD_POOLS := {
 	"Nightstand": ["cloth", "cloth", "bar"],
 	"Writing desk": ["scrap", "bar"],
@@ -309,7 +309,7 @@ func restore() -> bool:
 		data = _read(BACKUP)
 	if data.is_empty():
 		return false
-	needs_settle = data.version < 6
+	needs_settle = data.version < 8
 	base = Home.new()
 	if data.version >= 7:
 		base.home = data.home
@@ -371,7 +371,7 @@ static func _read(path: String) -> Dictionary:
 		return {}
 	f.seek(0)
 	var d: Variant = f.get_var(false)
-	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, 5, 6, VERSION]:
+	if not d is Dictionary or d.get("version") not in [1, 2, 3, 4, 5, 6, 7, VERSION]:
 		return {}
 	if d.version >= 4:
 		if not d.get("gloves") is int or d.gloves < 0 or d.gloves > GLOVE_LIFE:

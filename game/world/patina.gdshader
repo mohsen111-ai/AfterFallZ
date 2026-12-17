@@ -29,7 +29,8 @@ void vertex() {
 	tile = UV;
 	tint = pow(COLOR.rgb, vec3(2.2));
 	base = 1.0 - smoothstep(.0,.7,VERTEX.y);
-	floorboard = float(building) * (1.-step(.0006,abs(VERTEX.y-.023))) * step(.9,NORMAL.y);
+	float floor_delta = min(abs(VERTEX.y-.023),min(abs(VERTEX.y-3.2),abs(VERTEX.y-6.4)));
+	floorboard = float(building) * (1.-step(.0006,floor_delta)) * step(.9,NORMAL.y);
 	vec2 threshold = (MODEL_MATRIX * vec4(.0,.0,5.,1.)).xz;
 	entrance = step(.1,distance(threshold,shutter));
 	local_sun = sun * mat3(MODEL_MATRIX);
@@ -79,7 +80,8 @@ void fragment() {
 	}
 	if (floorboard > .995) {
 		float rim = smoothstep(3.4,5.,max(abs(plane.x),abs(plane.y)));
-		ALBEDO *= 1.-.48*rim;
+		float gap = 1.-smoothstep(.01,.048,fract(plane.x*3.15));
+		ALBEDO *= (1.-.48*rim) * (1.-.42*gap*(1.-smoothstep(.01,.082,board_width)));
 		EMISSION = ALBEDO * vec3(1.,.63,.32) * 1.9 * window_light(plane);
 	}
 	float rain = wet * (1.-float(building)*(1.-siding));

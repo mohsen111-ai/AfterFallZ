@@ -2,6 +2,7 @@
 ## for the active neighborhood. The two triangles below also define height().
 extends RefCounted
 
+const Atlas = preload("res://world/atlas.gd")
 const WATER := -.44
 const WATER_SHADER = preload("res://world/water.gdshader")
 const WIDTH := 201
@@ -78,6 +79,7 @@ static func _materials() -> void:
 	_house = _patina.duplicate()
 	_house.set_shader_parameter("building", true)
 	_ranges.shader = preload("res://world/ranges.gdshader")
+	_ranges.set_shader_parameter("stone_noise", _noise)
 	_road.shader = preload("res://world/pavement.gdshader")
 	_road.set_shader_parameter("grain", _noise)
 	_soil.shader = preload("res://world/soil.gdshader")
@@ -93,6 +95,8 @@ static func flooded(p: Vector3) -> bool:
 
 
 static func water_depth(p: Vector3) -> float:
+	if Atlas.in_cellar(p):
+		return 0.0
 	return maxf(0.0, (.18 if flooded(p) else WATER) - p.y)
 
 
@@ -169,7 +173,7 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 			elif absf(dx) + absf(dz) > 4.9:
 				tone = Color("726b61")
 			colors.append(tone.darkened(.14 * absf(sin(i * 7.03))))
-			if x == N or z == N:
+			if x == N or z == N or start + Vector2(x, z) * 5 == Atlas.CELLAR.position:
 				continue
 			var a := x + z * (N + 1)
 			var tile := PackedInt32Array([a, a + 1, a + N + 2, a, a + N + 2, a + N + 1])
@@ -224,16 +228,20 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 # One small single-channel shade map per streamed cell. The unpainted
 # outside texels keep the two sides of every tile seam identical.
 static func shade_grove(cell: Node3D, trees: PackedVector2Array) -> void:
-	var shade := Image.create(64, 64, false, Image.FORMAT_R8)
+	# One byte per texel avoids converting thousands of Color objects as
+	# each new grove streams in.
+	var pixels := PackedByteArray()
+	pixels.resize(64 * 64)
 	for point in trees:
 		var p := point * .64 - Vector2(.5, .5)
 		var center := Vector2i(p.round())
 		for z in range(maxi(1, center.y - 2), mini(63, center.y + 3)):
 			for x in range(maxi(1, center.x - 2), mini(63, center.x + 3)):
 				var d := p.distance_squared_to(Vector2(x, z))
-				var value := 1.0 - smoothstep(.0, 5.4, d)
-				if value > shade.get_pixel(x, z).r:
-					shade.set_pixel(x, z, Color(value, 0, 0))
+				var value := roundi(255. * (1.0 - smoothstep(.0, 5.4, d)))
+				var k := z * 64 + x
+				pixels[k] = maxi(value, pixels[k])
+	var shade := Image.create_from_data(64, 64, false, Image.FORMAT_R8, pixels)
 	var material := _soil.duplicate() as ShaderMaterial
 	if _soil_instances.size() > 48:
 		_soil_instances = _soil_instances.filter(func(ref): return ref.get_ref() != null)

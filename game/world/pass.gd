@@ -80,7 +80,7 @@ func _light() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 8.0
 	env.fog_depth_end = 162.0
-	env.fog_depth_curve = 1.0
+	env.fog_depth_curve = 1.23
 	env.fog_density = 1.0
 	env.fog_sky_affect = .06
 	add_child(world)
@@ -90,9 +90,9 @@ func _light() -> void:
 	# One map keeps the same texel density as the player walks past the pumps.
 	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sunlight.directional_shadow_fade_start = .57
-	sunlight.shadow_blur = 1.6
-	sunlight.shadow_bias = .045
-	sunlight.shadow_normal_bias = 1.2
+	sunlight.shadow_blur = 1.36
+	sunlight.shadow_bias = .034
+	sunlight.shadow_normal_bias = .78
 	sunlight.shadow_opacity = .79
 	add_child(sunlight)
 	add_child(weather)

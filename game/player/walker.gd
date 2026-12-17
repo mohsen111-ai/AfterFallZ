@@ -43,10 +43,20 @@ func _ready() -> void:
 	camera.add_child(torch)
 	torch.position = Vector3(.15, -.13, -.09)
 	torch.spot_range = 24
-	torch.spot_angle = 29
-	torch.spot_attenuation = 1.25
-	torch.light_energy = 5.1
-	torch.light_color = Color("ffe7be")
+	torch.spot_angle = 31
+	torch.spot_attenuation = 1.81
+	torch.light_energy = 5.45
+	torch.light_color = Color("ffedd2")
+	torch.shadow_bias = .031
+	torch.shadow_normal_bias = .55
+	# A low-energy flood around the narrower reflector. It shares the
+	# main switch but never creates a second shadow pass.
+	var spill := SpotLight3D.new()
+	spill.spot_angle = 52.
+	spill.spot_range = 7.
+	spill.light_color = Color("becbdc")
+	spill.light_energy = .92
+	torch.add_child(spill)
 	torch.shadow_enabled = false
 	torch.visible = false
 	floor_snap_length = .34

@@ -10,6 +10,7 @@ const Sites = preload("res://world/sites.gd")
 const Survivor = preload("res://player/survivor.gd")
 const Relief = preload("res://world/relief.gd")
 const Atlas = preload("res://world/atlas.gd")
+const Residence = preload("res://world/residence.gd")
 const Shelter = preload("res://world/shelter.gd")
 const RADIUS := 2
 const GRASS := [Color("95874e"), Color("727544"), Color("796c3d")]
@@ -47,8 +48,8 @@ func _ready() -> void:
 	_ridges()
 	ground.bake(_horizon, true, false, 0, Relief.ranges())
 	ground = null
-	for i in 11:
-		var design := Shelter.new()
+	for i in 17:
+		var design: Shelter = Residence.new() if i >= 11 else Shelter.new()
 		design.build(i)
 		_designs.append(design)
 	_prepare_foliage()
@@ -134,8 +135,14 @@ func _build_sites(cell: Node3D, key: Vector2i, start: Vector2, clearings: Array[
 	for lot in Atlas.LOTS:
 		var spot := Vector3(lot[0], 0, lot[1])
 		var local := Vector2(spot.x, spot.z) - start
-		if Rect2(-13, -13, 126, 126).has_point(local):
+		if Rect2(-16, -16, 132, 132).has_point(local):
 			clearings.append(local)
+			var footprint: int = Atlas.RENOVATED.get("%d,%d" % [lot[0], lot[1]], -1)
+			if footprint in [12, 13, 14]:
+				var wing := Vector2(4.25, 0).rotated(-lot[2] * PI / 2)
+				clearings.append(local + wing)
+				if footprint == 12:
+					clearings.append(local - wing)
 		if Atlas.cell_at(spot) != key:
 			continue
 		var code := "%d,%d" % [lot[0], lot[1]]
@@ -159,8 +166,13 @@ func _build_sites(cell: Node3D, key: Vector2i, start: Vector2, clearings: Array[
 			]
 		):
 			style += 8
+		style = Atlas.RENOVATED.get(code, style)
 		var home: Node3D = _designs[style].duplicate()
 		home.set_meta("style", style)
+		if Sites.NOTES.has(code):
+			for part in home.get_child(0).get_children():
+				if part.has_meta("field") and str(part.get_meta("field")).ends_with("/Read note"):
+					part.set_meta("field", code + "/Read note")
 		Fallen.indoors(home, code)
 		home.position = spot - cell.position
 		home.rotation.y = lot[2] * PI / 2
@@ -281,6 +293,13 @@ func _grove(
 			pickup.shape_owner_set_transform(
 				id, Transform3D(turn, root + turn.y * shape.size.y * .5)
 			)
+	# The upload and canopy bake run a frame after the collision work.
+	_details.push_front(_plant_grove.bind(cell, trees, groups, shades))
+
+
+func _plant_grove(
+	cell: Node3D, trees: PackedVector2Array, groups: Dictionary, shades: Dictionary
+) -> void:
 	Relief.shade_grove(cell, trees)
 	for model in groups:
 		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 91.0
@@ -342,11 +361,25 @@ func _prepare_foliage() -> void:
 					center + root * 1.76 + Vector3.UP * height,
 					tone
 				)
-	_meshes["grass"] = tuft.mesh(true, true)
+	# Retain a few blades per clump on the outer patches.
+	var blades := tuft.mesh(true, true).surface_get_arrays(0)
+	var indices := PackedInt32Array()
+	for i in range(14, 42, 2):
+		for j in 3:
+			indices.append(3 * i + j)
+	blades[Mesh.ARRAY_INDEX] = PackedInt32Array(range(tuft._vertices.size()))
+	var meadow := ArrayMesh.new()
+	meadow.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, blades, [], {.042: indices})
+	_meshes["grass"] = meadow
 	foliage.shader = preload("res://world/stand.gdshader")
 	foliage.set_shader_parameter("foliage", preload("res://art/district/botany.png"))
+	foliage.set_shader_parameter("bark", preload("res://art/district/workshop_color.png"))
 	_meshes["pine"] = Stand.new().tree("pine", 10., foliage)
 	_meshes["fern"] = Stand.new().fern(foliage)
+	var stone := ShaderMaterial.new()
+	stone.shader = preload("res://world/stone.gdshader")
+	stone.set_shader_parameter("loam", preload("res://art/district/loam_color.png"))
+	stone.set_shader_parameter("relief", preload("res://art/district/loam_relief.png"))
 	for key in [
 		"tree_oak_dark",
 		"plant_bushDetailed",
@@ -367,7 +400,20 @@ func _prepare_foliage() -> void:
 		"flower_yellowA",
 		"stump_oldTall"
 	]:
+		if key.begins_with("stump"):
+			_meshes[key] = Stand.new().snag(key.ends_with("Tall"), foliage)
+			continue
 		var mesh: Mesh = Geometry.model(key)
+		if key.begins_with("rock"):
+			# Keep the original resource proxy and its bounds, including
+			# independent collision for rocks that block a vehicle.
+			var data := mesh.surface_get_arrays(0)
+			data[Mesh.ARRAY_COLOR] = null
+			var outcrop := ArrayMesh.new()
+			outcrop.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+			outcrop.surface_set_material(0, stone)
+			_meshes[key] = outcrop
+			continue
 		if key.begins_with("tree_"):
 			_meshes[key] = Stand.new().tree(key, mesh.get_aabb().size.y, foliage)
 			continue
@@ -375,7 +421,7 @@ func _prepare_foliage() -> void:
 		material.vertex_color_use_as_albedo = true
 		material.vertex_color_is_srgb = true
 		material.albedo_color = Color("b29675") if key.ends_with("_fall") else Color("8a9d78")
-		if key.begins_with("rock") or key.begins_with("stump") or key == "log_large":
+		if key == "log_large":
 			material.albedo_color = Color("ada997")
 		mesh.surface_set_material(0, material)
 		_meshes[key] = mesh
@@ -418,7 +464,7 @@ func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> 
 	_batch(cell, "grass", poses, 61, colors)
 
 
-# Use a closed trunk and crown for both distant trees and shadow passes.
+# Use a closed trunk and crown for the shadow pass.
 # The lowest branches vary by species, particularly on the tall bare pines.
 func _crown(key: String) -> ArrayMesh:
 	var silhouette := Geometry.new()
@@ -503,17 +549,22 @@ func _batch(
 		shadow.visibility_range_end = 172
 		parent.add_child(shadow)
 	node.set_meta("reach", reach)
-	node.set_meta("cover", key in ["grass", "fern", "plant_bushDetailed", "plant_bushLarge", "grass_leafsLarge"])
+	node.set_meta(
+		"cover",
+		key in ["grass", "fern", "plant_bushDetailed", "plant_bushLarge", "grass_leafsLarge"]
+	)
 	_adjust_batch(node)
 	parent.add_child(node)
 
 
 func _adjust_batch(node: MultiMeshInstance3D) -> void:
-	var factor: float = [.7,.86,1.][_distance]
+	var factor: float = [.7, .86, 1.][_distance]
 	var reach: float = node.get_meta("reach")
 	if node.get_meta("cover"):
-		node.multimesh.visible_instance_count = ceili(node.multimesh.instance_count * [.43,.74,1.][_density])
-		factor *= [.65,.82,1.][_density]
+		node.multimesh.visible_instance_count = ceili(
+			node.multimesh.instance_count * [.43, .74, 1.][_density]
+		)
+		factor *= [.65, .82, 1.][_density]
 	node.visibility_range_end = reach * factor
 
 
@@ -688,7 +739,13 @@ func _strip(center: Vector3, east: bool) -> void:
 			var line := p + Vector3.UP * .005
 			var w := basis.x * .065
 			var along := basis.z * 2.34
-			ground.quad(line-w-along, line+w-along, line+w+along, line-w+along, Color("ccaa60"))
+			ground.quad(
+				line - w - along,
+				line + w - along,
+				line + w + along,
+				line - w + along,
+				Color("ccaa60")
+			)
 
 
 func _ridges() -> void:
@@ -703,7 +760,7 @@ func _ridges() -> void:
 			var dir := Vector3(cos(a), 0, sin(a))
 			var relief := .04 * sin(5 * a + layer) + .021 * cos(11 * a + layer * 3.2)
 			var height := .068 + layer * .094 + relief + rng.randf_range(-.014, .018 + layer * .009)
-			height += layer * (.025*sin(a*4.) + .015*sin(a*17.) + .007*cos(a*31.))
+			height += layer * (.025 * sin(a * 4.) + .015 * sin(a * 17.) + .007 * cos(a * 31.))
 			height *= 1.0 - .62 * pow(maxf(0.0, dir.dot(Vector3(.18, 0, -.984))), 42)
 			points.append(dir * radius + Vector3.UP * radius * height)
 		for i in count:

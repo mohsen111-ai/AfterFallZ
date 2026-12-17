@@ -174,7 +174,7 @@ func aim(walker: Walker) -> void:
 	var hit := space.intersect_ray(ray)
 	if hit:
 		foot = hit.position
-	if Atlas.surface_at(foot) == &"wood":
+	if Atlas.surface_at(foot) == &"wood" and absf(foot.y) < .1:
 		foot.y = .03
 	_preview.position = foot
 	_preview.rotation.y = walker.rotation.y
@@ -195,7 +195,11 @@ func _check(walker: Walker, hit: Dictionary, ray: PhysicsRayQueryParameters3D) -
 	if (
 		count == 0
 		and item == "fire"
-		and (Atlas.surface_at(foot) == &"wood" or hit.collider.has_meta("floor_tile"))
+		and (
+			Atlas.sheltered(foot)
+			or Atlas.surface_at(foot) == &"wood"
+			or hit.collider.has_meta("floor_tile")
+		)
 	):
 		return "Campfires go outside"
 	var space := get_world_3d().direct_space_state
