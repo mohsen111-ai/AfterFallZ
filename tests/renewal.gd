@@ -107,6 +107,31 @@ func _check() -> void:
 		game.prefs.aa == "PRESET" and game.district.sunlight.shadow_enabled,
 		"Preset clears overrides"
 	)
+	game._change("resolution", "NATIVE")
+	game._change("aa", "MSAA 4X")
+	expect(game.Graphics.label(game.prefs) == "HIGH / CUSTOM", "Manual override is visible")
+	game._command("graphics")
+	for child in game.menu.get_children():
+		if child is Button and child.get("caption") == "APPLY BALANCED 60":
+			child.pressed.emit()
+			break
+	expect(
+		(
+			game.Graphics.label(game.prefs) == "BALANCED 60"
+			and Engine.max_fps == 60
+			and root.msaa_3d == Viewport.MSAA_DISABLED
+			and game.district.sunlight.directional_shadow_max_distance == 26.
+			and game.district.landscape._distance == 1
+			and game.district.landscape._density == 1
+			and game.prefs.textures == "FULL" and game.prefs.adaptive
+		),
+		"Balanced button applies the complete 60 FPS profile"
+	)
+	game.prefs.aa = "MSAA 4X"
+	game._load_settings()
+	expect(game.Graphics.label(game.prefs) == "BALANCED 60", "Balanced settings persist")
+	game._command("back")
+	game._change("quality", "HIGH")
 	var scale = game.Graphics.new()
 	var us := 1
 	for i in 148:
@@ -122,6 +147,27 @@ func _check() -> void:
 		scale.sample(us, 120)
 		us += 8310
 	expect(is_equal_approx(scale.factor, 1.), "Stable headroom recovers")
+	scale.reset(1224., 60)
+	for i in 360:
+		scale.sample(us, 120)
+		us += 50000 if i == 18 else 16667
+	expect(scale.factor == 1., "A single hitch and a 60 Hz display preserve resolution")
+	for i in 180:
+		scale.sample(us, 60)
+		us += 22222
+	expect(
+		scale.factor < .76 and scale.factor * 1224. >= 639.99,
+		"Persistent 45 FPS can pass the old native floor"
+	)
+	scale.reset(900., 60)
+	for i in 17:
+		scale.sample(us, 60)
+		us += 50000
+	expect(scale.factor < .9, "Sustained 20 FPS triggers a reduction in under a second")
+	for i in 80:
+		scale.sample(us, 60)
+		us += 50000
+	expect(is_equal_approx(scale.factor * 900., 640.), "Balanced 60 retains 640 lines")
 	game._show("play")
 	game.walker.set_physics_process(false)
 	game.walker.set_process(false)

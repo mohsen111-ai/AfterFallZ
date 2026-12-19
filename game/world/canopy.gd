@@ -10,7 +10,11 @@ var _tints := PackedColorArray()
 var _profiles := PackedColorArray()
 var _types := PackedInt32Array()
 var _near: Array[MultiMesh] = []
+var _models: Array[ArrayMesh] = []
 var _selected := PackedByteArray()
+# Dense per-species lists, with one extra list for the shared skyline batch.
+var _members: Array[Array] = []
+var _slots := PackedInt32Array()
 var _count := 0
 var _eye := Vector2.INF
 var _radius := 0.
@@ -45,11 +49,20 @@ func include(model: ArrayMesh, poses: Array[Transform3D], colors: PackedColorArr
 		_far.append(pose.scaled_local(scale))
 		_profiles.append(Color(dye.r, dye.g, dye.b, shape.z + (10. if broadleaf else 0.)))
 	_near.append(node.multimesh)
+	_models.append(model)
+
+
+func set_chase(enabled: bool) -> void:
+	for i in _near.size():
+		_near[i].mesh = _models[i].get_meta("chase_mesh") if enabled else _models[i]
 
 
 func finish(mesh: Mesh) -> void:
 	multimesh = _batch(mesh, _poses.size(), true)
 	_selected.resize(_poses.size())
+	_slots.resize(_poses.size())
+	for group in _near.size() + 1:
+		_members.append([])
 	cast_shadow = SHADOW_CASTING_SETTING_OFF
 	set_meta("reach", 205.)
 	set_meta("cover", false)
@@ -70,26 +83,34 @@ func follow(point: Vector2, radius: float) -> void:
 		var p := _poses[i].origin
 		var limit := radius + (4. if _selected[i] else 0.)
 		var close := int(point.distance_squared_to(Vector2(p.x, p.z)) < limit * limit)
-		if close != _selected[i]:
-			_selected[i] = close
-			dirty = true
-	if not dirty:
-		return
-	var counts := PackedInt32Array()
-	counts.resize(_near.size())
-	var far_count := 0
-	for i in _poses.size():
-		if _selected[i]:
-			var k := _types[i]
-			_near[k].set_instance_transform(counts[k], _poses[i])
-			_near[k].set_instance_color(counts[k], _tints[i])
-			counts[k] += 1
-		else:
-			multimesh.set_instance_transform(far_count, _far[i])
-			multimesh.set_instance_color(far_count, _tints[i])
-			multimesh.set_instance_custom_data(far_count, _profiles[i])
-			far_count += 1
-	for k in _near.size():
-		_near[k].visible_instance_count = counts[k]
-	multimesh.visible_instance_count = far_count
-	_count = _poses.size() - far_count
+		if not first and close == _selected[i]:
+			continue
+		if not first:
+			# Fill the vacated instance with the last member of its batch.
+			# A crossing now rewrites at most two transforms.
+			var old := _types[i] if _selected[i] else _near.size()
+			var tail: int = _members[old].pop_back()
+			if tail != i:
+				_members[old][_slots[i]] = tail
+				_place(old, _slots[i], tail)
+		var group := _types[i] if close else _near.size()
+		_place(group, _members[group].size(), i)
+		_members[group].append(i)
+		_selected[i] = close
+		dirty = true
+	if dirty:
+		for k in _near.size():
+			_near[k].visible_instance_count = _members[k].size()
+		multimesh.visible_instance_count = _members.back().size()
+		_count = _poses.size() - _members.back().size()
+
+
+func _place(group: int, slot: int, id: int) -> void:
+	_slots[id] = slot
+	if group == _near.size():
+		multimesh.set_instance_transform(slot, _far[id])
+		multimesh.set_instance_color(slot, _tints[id])
+		multimesh.set_instance_custom_data(slot, _profiles[id])
+	else:
+		_near[group].set_instance_transform(slot, _poses[id])
+		_near[group].set_instance_color(slot, _tints[id])

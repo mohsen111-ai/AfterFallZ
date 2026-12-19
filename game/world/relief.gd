@@ -232,7 +232,15 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	plot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cell.add_child(plot)
 	var ground := CollisionShape3D.new()
-	ground.shape = mesh.create_trimesh_shape()
+	# Use CPU data while it is still available. Reading the just-uploaded
+	# vertex buffer back from the renderer can serialize a streaming frame.
+	var faces := PackedVector3Array()
+	faces.resize(indices.size())
+	for i in indices.size():
+		faces[i] = vertices[indices[i]]
+	var surface := ConcavePolygonShape3D.new()
+	surface.set_faces(faces)
+	ground.shape = surface
 	body.add_child(ground)
 	# Drive samples this exact surface at each wheel. Trees and rocks
 	# share the body, so only this one shape may be skipped by the hull.

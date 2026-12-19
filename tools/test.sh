@@ -48,3 +48,8 @@ if grep -E '^(SCRIPT |SHADER )?ERROR:|^FAIL:' "$test_dir/renewal.log"; then
     exit 1
 fi
 grep -q 'Renewal checks complete: 0 failed' "$test_dir/renewal.log"
+timeout 90 godot --headless "${project[@]}" --fixed-fps 60 --script "$PWD/tests/forest_drive.gd" 2>&1 | tee "$test_dir/forest_drive.log"
+if grep -E '^(SCRIPT |SHADER )?ERROR:|^FAIL:' "$test_dir/forest_drive.log"; then
+    exit 1
+fi
+grep -q 'PASS: Keep third gear on the forest trail' "$test_dir/forest_drive.log"

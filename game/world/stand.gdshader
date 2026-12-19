@@ -5,6 +5,8 @@ uniform sampler2D foliage : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 uniform float gust = 1.;
 uniform float mip_bias;
+// XYZ points from the lens to the car, W is the length of that segment.
+uniform vec4 chase = vec4(0.);
 varying vec3 tint;
 varying flat float clip_level;
 varying vec2 bark_uv;
@@ -34,6 +36,24 @@ void vertex() {
 	bark_uv = vec2(VERTEX.y*.67,(VERTEX.x+.74*VERTEX.z)*1.73);
 	clip_level = distant ? .29 : .43;
 	if (UV.x >= 0.) {
+		if (chase.w > .0 && !distant && (UV.x < .5 || UV.y < .5) && CUSTOM0.w > .0) {
+			vec3 center = (MODEL_MATRIX * vec4(CUSTOM0.xyz,1.)).xyz - CAMERA_POSITION_WORLD;
+			float along = clamp(dot(center, chase.xyz), 0., chase.w);
+			float lateral = length(center - along * chase.xyz);
+			float radius = CUSTOM0.w * length(MODEL_MATRIX[0].xyz);
+			float clearance = .42 + .68 * min(radius, 1.75) + .07 * along;
+			float exposed = smoothstep(clearance, clearance + .75, lateral);
+			if (UV.x < .5 && UV.y < .5) {
+				// Keep the tip of the tall central crown above the vehicle.
+				float gap = length(center.xz - along * chase.xz);
+				float lift = 1. - smoothstep(clearance, clearance + 1., gap);
+				VERTEX.y += max(0., CUSTOM0.y - VERTEX.y) * lift;
+			} else {
+				// Fold pine sprays back toward the trunk, leaving no detached tips.
+				vec3 pivot = UV.x < .5 ? vec3(0., CUSTOM0.y, 0.) : CUSTOM0.xyz;
+				VERTEX = mix(pivot, VERTEX, exposed);
+			}
+		}
 		vec3 world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
 		float sway = sin(world.z*.49+world.x*.3+TIME*1.38);
 		VERTEX.x += max(0.,VERTEX.y) * .011 * gust * sway;

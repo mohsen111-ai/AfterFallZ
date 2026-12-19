@@ -22,6 +22,7 @@ var rng := RandomNumberGenerator.new()
 var ground := Geometry.new()
 var active := {}
 var _queue: Array[Vector2i] = []
+var _retiring: Array[Vector2i] = []
 var _building := Vector2i.ZERO
 var _details: Array[Callable] = []
 var _designs: Array[Node] = []
@@ -33,6 +34,7 @@ var _viewer := Vector2.INF
 var _last := Vector2i(10000, 10000)
 var _horizon := Node3D.new()
 var _plots: Dictionary = {}
+var _chase := false
 var _density := 1
 var _distance := 1
 var foliage := ShaderMaterial.new()
@@ -90,18 +92,29 @@ func follow(p: Vector3, immediate := false) -> void:
 				keep[key] = true
 				if not active.has(key):
 					_queue.append(key)
+		_retiring.clear()
 		for key in active.keys():
 			if not keep.has(key):
-				var cell: Node3D = active[key]
-				remove_child(cell)
-				cell.queue_free()
-				active.erase(key)
-				_forests.erase(key)
-				if key == _building:
+				if key == _building and not _details.is_empty():
+					# Never leave a half-built cell available on reversal.
 					_details.clear()
+					_retiring.push_front(key)
+				else:
+					_retiring.append(key)
 		_queue.sort_custom(
 			func(a, b): return a.distance_squared_to(current) < b.distance_squared_to(current)
 		)
+	# Retire at most one stale cell per gameplay frame, even on diagonal
+	# crossings. Reversing before the queue drains reuses complete cells.
+	while not _retiring.is_empty():
+		var key: Vector2i = _retiring.pop_front()
+		var cell: Node3D = active[key]
+		remove_child(cell)
+		cell.queue_free()
+		active.erase(key)
+		_forests.erase(key)
+		if not immediate:
+			break
 	# Fast travel and loading a saved run prepare the full neighborhood before play.
 	# Only one distant cell is under construction at a time. Never force
 	# terrain, houses, trees and all four meadow patches into a single frame.
@@ -122,7 +135,22 @@ func follow(p: Vector3, immediate := false) -> void:
 			_forests[key].follow(point - Vector2(key) * Atlas.CELL, _branch_range())
 
 
+func chase(offset: Vector3) -> void:
+	var enabled := not offset.is_zero_approx()
+	if enabled != _chase:
+		_chase = enabled
+		_viewer = Vector2.INF
+		for forest in _forests.values():
+			forest.set_chase(enabled)
+	var direction := offset.normalized()
+	foliage.set_shader_parameter(
+		"chase", Vector4(direction.x, direction.y, direction.z, offset.length())
+	)
+
+
 func _branch_range() -> float:
+	if _chase:
+		return [15., 18., 21.][_distance]
 	return [18., 23., 28.][_distance]
 
 
@@ -328,6 +356,8 @@ func _plant_grove(
 			reach = 65
 		_batch(cell, model, groups[model], reach, shades[model])
 	forest.finish(_skyline)
+	if _chase:
+		forest.set_chase(true)
 	_forests[key] = forest
 	_adjust_batch(forest)
 	cell.add_child(forest)
@@ -456,6 +486,8 @@ func _prepare_foliage() -> void:
 	for key in _meshes:
 		if key == "pine" or key.begins_with("tree_"):
 			_casters[key] = _crown(key)
+			var height: float = _meshes[key].get_meta("profile").y
+			_meshes[key].set_meta("chase_mesh", Stand.new().tree(key, height, foliage, true))
 	for mesh in _meshes.values():
 		var material := mesh.surface_get_material(0) as StandardMaterial3D
 		if not material:

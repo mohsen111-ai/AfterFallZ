@@ -1,12 +1,14 @@
 # AfterFallZ
 
-AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.4** updates the forest and driving across the existing 1 × 1 km district. The 36 buildings, eight camps, vehicles, quests and player-built homes remain in place.
+AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.5** adds a Balanced 60 setting and improves the chase camera and forest streaming across the existing 1 × 1 km district. The 36 buildings, eight camps, vehicles, quests and player-built homes remain in place.
 
-[Download the 0.6.4 ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.4-arm64.apk) · [In-engine screenshots](docs/gallery.md) · [Asset register](docs/assets.md)
+[Download the 0.6.5 ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.5-arm64.apk) · [In-engine screenshots](docs/gallery.md) · [Asset register](docs/assets.md)
 
 ### Test the new build
 
-Select **High** and **60 FPS**. Turn on **Diagnostics**. Drive from the Mercy Pass pumps onto grass with the accelerator held, then return to asphalt. Watch the gear indicator and listen to the tires. Take the forest road toward Alder Creek and compare the average and 1% low after the phone has warmed up. Check the display refresh rate under **Advanced Graphics** before trying the higher frame limits.
+Install over 0.6.4 to keep your save. Select **Settings → Advanced Graphics → Apply Balanced 60** once. Existing manual settings stay in place until you choose a profile. **HIGH / CUSTOM** means at least one graphics option overrides the preset.
+
+With **Diagnostics** on, compare the same fast forest drive and town intersection after a few minutes of play. Watch the average FPS, 1% low and render scale. Repeat after 15 minutes to check for heat-related slowdowns. [Forest drive measurements and screenshots](docs/forest-performance.md)
 
 ### A route through the renovated district
 
@@ -147,16 +149,17 @@ Food and water decline during play. An empty meter costs health. Eat beans or oa
 
 ### Streaming
 
-The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props, structures and dropped items load in a separate 3 × 3 neighborhood. Identical pieces in a 24 m block share one MultiMesh. Placing or removing a floor updates nearby grass clumps. Only the nearest burning fire within 12 m casts light. New cells load in stages while walking. Each frame handles terrain, buildings, grove collision, grove rendering or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
+The road network and original station stay loaded. A compact 201 × 201 grid stores elevations in centimeters. Run `python3 tools/bake_relief.py` from the repository root to regenerate `game/world/relief.bin` after changes to the layout or elevation function. The district consists of 100 cells of 100 × 100 m. At most 25 cells of terrain, water, vegetation, buildings, furniture and their collision shapes are active at once. The fleet streams by current vehicle position. A driven vehicle stays active as it crosses cells. Player-built props, structures and dropped items load in a separate 3 × 3 neighborhood. Identical pieces in a 24 m block share one MultiMesh. Placing or removing a floor updates nearby grass clumps. Only the nearest burning fire within 12 m casts light. During travel, old cells retire one per frame and new cells load in stages. A tree changing detail level only moves its own instance and at most one other tree in its batch. Each frame handles terrain, buildings, grove collision, grove rendering or one of four grass patches. Loading a save completes the neighborhood immediately. A margin around grid lines prevents repeated loading when steering along a seam. Contents are seeded per address and run. The save stores the remaining stacks by location so a new visit cannot refill an emptied crate. Asphalt, concrete, gravel, grass, wooden floors and shallow water use 30 recorded footstep variations with no consecutive repeats on the same surface.
 
 ### Performance
 
-Start with **High**, **60** and **Diagnostics** on. The FPS limit sets a ceiling. The overlay reports the average FPS over roughly half a second, the 1% low and peak frame time over the last five seconds, and the current 3D render scale. The 1% low is the rate corresponding to the mean duration of the slowest 1% of frames. A 60 FPS frame takes about 16.7 ms. Pausing clears the history.
+Start with **Balanced 60** and **Diagnostics** on. The FPS limit sets a ceiling. The overlay reports the average FPS over roughly half a second, the 1% low and peak frame time over the last five seconds, and the current 3D render scale. The 1% low is the rate corresponding to the mean duration of the slowest 1% of frames. A 60 FPS frame takes about 16.7 ms. Pausing clears the history.
 
 | Preset | 3D scale limit | Shadow distance | MSAA |
 |---|---|---|---|
 | Low | 65%, up to 640 px tall | Off | Off |
 | Medium | 83%, up to 800 px tall | 26 m | Off |
+| Balanced 60 | 100%, up to 900 px tall with adaptation | 26 m | Off |
 | High at 30 FPS | 100%, up to 960 px tall | 40 m | 2× |
 | High at 60 FPS | 100%, up to 900 px tall | 40 m | Off |
 | High at 90 FPS | 100%, up to 864 px tall | 40 m | Off |
@@ -166,7 +169,13 @@ The UI stays at the screen resolution. Medium and High use one shadow map with a
 
 **Settings → Frame limit** cycles through 30, 60, 90 and 120 FPS. The corresponding frame budgets are 33.33, 16.67, 11.11 and 8.33 ms. Android and the active display refresh mode can limit delivery below the selected cap. **Advanced Graphics** shows the reported refresh rate when available. It allows separate changes to 3D resolution, shadow distance, ground cover, draw distance, texture mip bias, MSAA and adaptive resolution. Selecting a preset clears overrides. Manual resolution and anti-aliasing choices take priority at any cap. FXAA is also available separately. Texture detail controls the sampled mip level. All levels share the same installed assets.
 
-Adaptive resolution is off by default. When enabled, sustained slow frames reduce the selected render scale in 8% steps down to 76% of that scale, subject to the engine floor. Recovery needs three stable measurement windows. If Android itself is capping delivery, reducing resolution may only blur the scene. Check the displayed Hz first.
+**Balanced 60** keeps full texture detail, sets normal ground cover and draw distance, uses near shadows, disables MSAA, and enables adaptive resolution. It replaces manual graphics overrides. You can edit each choice afterward.
+
+Adaptive resolution is optional on other profiles. Heavy overload can trigger a reduction after 0.65 seconds and at least ten samples. Smaller sustained misses use a 2.5-second window. The lower bound is 640 pixels tall, clamped to 50–76% of the starting 3D height. Two healthy windows restore eight percentage points. The controller uses the lower of the frame limit and the refresh rate reported by Android at settings application time. A display operating at 60 Hz cannot present 90 distinct frames per second.
+
+#### 0.6.5 forest drive
+
+[See the repeatable drive and measurements](docs/forest-performance.md). The driving camera uses a lighter tier of close foliage. Branches fold aside between the camera and the car. Trunks retain their collision and the full meshes return on foot.
 
 #### 0.6.4 workload check
 
@@ -238,9 +247,13 @@ The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The e
 
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
 
+### 0.6.5 regression checks
+
+All eight suites run against the source and the exported game resources. The new forest drive holds the accelerator across a forest streaming boundary. Additional checks exercise the Balanced 60 button, saved graphics labels, simulated slow frames, batch membership, cancellation and restoration of foliage after driving.
+
 ### 0.6.4 regression checks
 
-The driving suite covers sustained throttle across the shoulder, gear continuity and layered tire sound. The terrain tests check the coarse grid area and shared borders, near and far tree counts and the full district sweep. The graphics tests cover 30, 60, 90 and 120 FPS settings, manual overrides and recovery after slow frames. Both source and packaged game tests use the same seven suites.
+The driving suite covers sustained throttle across the shoulder, gear continuity and layered tire sound. The terrain tests check the coarse grid area and shared borders, near and far tree counts and the full district sweep. The graphics tests cover 30, 60, 90 and 120 FPS settings, manual overrides and recovery after slow frames. The 0.6.4 build used seven suites.
 
 For the driving capture use `tests/trail_view.gd` with a fresh profile, a 1440 × 720 viewport, `--fixed-fps 60` and an existing `AFZ_REPORT` directory. The script stages the pickup at highway speed, presses the accelerator via touch and checks third gear on rough ground.
 

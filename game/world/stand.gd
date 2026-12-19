@@ -2,6 +2,7 @@
 extends RefCounted
 const Geometry = preload("res://world/geometry.gd")
 const BARK := Color("594033")
+var _chase := false
 var _geo := Geometry.new()
 var _uv := PackedVector2Array()
 
@@ -47,6 +48,10 @@ func _fir(leaf: Color, spin: float, low: float, width: float) -> void:
 	# The leader grows upwards while older, heavier whorls hang down.
 	# Stagger the branches so the player can see through to the inner trunk.
 	for j in 8:
+		# In the elevated chase view, adjacent upper tiers cover each
+		# other. Keep the lower branches and the central leader intact.
+		if _chase and (j == 3 or j == 6):
+			continue
 		var t := j / 8.
 		var count := 7 if j == 0 else 6 - int(t * 3.)
 		var reach := width * (1. - .82 * pow(t, 1.38))
@@ -68,7 +73,7 @@ func _fir(leaf: Color, spin: float, low: float, width: float) -> void:
 				_fan(foot, tip, half, tint, 2)
 			if j == 0 and i % 2 == 0:
 				_limb(foot, foot.lerp(tip, .63), .048, .013, 3)
-			if j > 0 and (i + j) % 2 == 1:
+			if j > 0 and (i + j) % 2 == 1 and (not _chase or i < 2):
 				# Shaded hanging shoots under the horizontal sprays give volume
 				# when a tree is viewed in profile from the car.
 				var skirt := half * .38 + Vector3.UP * (.91 + .25 * sin(seed))
@@ -95,14 +100,15 @@ func _oak(leaf: Color, spin: float, low: float, width: float) -> void:
 		var fork := elbow.lerp(tip, .55)
 		_limb(start, elbow, .155 - .09 * t, .079, 3)
 		_limb(elbow, fork, .084, .036, 3)
-		for k in 3:
+		for k in 2 if _chase else 3:
 			var rib := axis.rotated(Vector3.UP, k * 2.094)
 			var end := tip + rib * (1.1 + .34 * sin(j + k)) + Vector3.UP * .38 * sin(3.3 * j + k)
 			var crossbar := rib.cross(Vector3.UP) * (1.51 + .34 * sin(k * 4.6 + j))
 			_fan(elbow, end, crossbar, leaf * (.77 + .25 * t + .09 * k), 1)
 
 
-func tree(key: String, height: float, mat: Material) -> ArrayMesh:
+func tree(key: String, height: float, mat: Material, chase := false) -> ArrayMesh:
+	_chase = chase
 	var pine := key == "pine" or key.begins_with("tree_pine")
 	var spin := (key.hash() % 250) * .01
 	var leaf := Color("627659") if pine else Color("808648")
@@ -190,7 +196,26 @@ func _finish(mat: Material, size: float) -> ArrayMesh:
 		_uv.append(Vector2(-1, -1))
 	arrays[Mesh.ARRAY_TEX_UV] = _uv
 	arrays[Mesh.ARRAY_VERTEX] = Transform3D.IDENTITY.scaled(Vector3.ONE * size) * _geo._vertices
+	var flags := 0
+	if _chase:
+		# All six vertices of one spray share its local bounds. The shader
+		# can clear an entire bough before rasterization without per-pixel
+		# transparency, including during camera orbit.
+		var bounds := PackedFloat32Array()
+		bounds.resize(total * 4)
+		for i in range(0, total, 6):
+			if _uv[i].x < 0.:
+				continue
+			var center := (_geo._vertices[i] + _geo._vertices[i+2]) * .5 * size
+			var radius := .5 * size * _geo._vertices[i].distance_to(_geo._vertices[i+2])
+			for j in range(i, i + 6):
+				bounds[4*j] = center.x
+				bounds[4*j+1] = center.y
+				bounds[4*j+2] = center.z
+				bounds[4*j+3] = radius
+		arrays[Mesh.ARRAY_CUSTOM0] = bounds
+		flags = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	result.surface_set_material(0, mat)
 	return result

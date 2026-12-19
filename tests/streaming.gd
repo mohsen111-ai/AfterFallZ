@@ -104,6 +104,18 @@ func _check_shadow(model: MeshInstance3D) -> void:
 	)
 
 
+func _check_slots(forest) -> void:
+	var count := 0
+	for group in forest._members.size():
+		var members: Array = forest._members[group]
+		for slot in members.size():
+			var id: int = members[slot]
+			var expected: int = forest._types[id] if forest._selected[id] else forest._near.size()
+			_require(group == expected and forest._slots[id] == slot, "Unique tree batch slot")
+			count += 1
+	_require(count == forest._poses.size(), "Every tree has a batch slot")
+
+
 func _detail(land) -> void:
 	var stand = land._forests[Vector2i.ZERO]
 	var anchor: Vector3 = stand._poses[0].origin
@@ -118,6 +130,12 @@ func _detail(land) -> void:
 	_require(stand._selected[0] == 1, "Driving back restores the tree")
 	stand.follow(point + Vector2.RIGHT * 26., 18.)
 	_require(stand._selected[0] == 0, "A setting change works at rest")
+	_check_slots(stand)
+	var model = stand._near[0].mesh
+	land.chase(Vector3(1, -3, 4))
+	_require(stand._near[0].mesh != model, "Vehicle switches to chase foliage")
+	land.chase(Vector3.ZERO)
+	_require(stand._near[0].mesh == model, "Exit restores full foliage")
 	for hull in land._casters.values():
 		_require(hull.get_faces().size() <= 14 * 3, "Lightweight tree shadow")
 	var grid := preload("res://world/relief.gd").outer_grid()
@@ -165,7 +183,7 @@ func _check() -> void:
 				if elapsed > 100:
 					timings.append(elapsed)
 				await process_frame
-				if land._queue.is_empty() and land._details.is_empty():
+				if land._queue.is_empty() and land._details.is_empty() and land._retiring.is_empty():
 					break
 			peak = maxi(peak, land.active.size())
 			peak_nodes = maxi(peak_nodes, get_node_count())
@@ -177,6 +195,7 @@ func _check() -> void:
 			visited[key] = true
 			_require(land._forests.size() == land.active.size(), "Forest cells match streamed terrain")
 			var forest = land._forests[key]
+			_check_slots(forest)
 			var visible: int = forest.multimesh.visible_instance_count
 			for batch in forest._near:
 				visible += batch.visible_instance_count
@@ -294,9 +313,11 @@ func _check() -> void:
 	# Reverse course before a grove has finished. Discard its pending jobs.
 	land.follow(Vector3(150, 0, 1))
 	_require(not land._details.is_empty(), "Distant vegetation streams separately")
+	_require(land._retiring.size() == 4, "Only one of five cells retires on crossing")
+	_require(land.active.size() == 25, "Retirement and admission stay within the cell budget")
 	land.follow(Vector3(1, 0, 1), true)
 	_require(
-		land._details.is_empty() and land.active.size() == 25,
+		land._details.is_empty() and land._retiring.is_empty() and land.active.size() == 25,
 		"Canceled work leaves a complete neighborhood"
 	)
 	var original = land.active.duplicate()

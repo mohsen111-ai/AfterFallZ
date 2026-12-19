@@ -205,7 +205,8 @@ func _apply_settings() -> void:
 	var distance := Graphics.tier(prefs, "distance")
 	district.weather.view_range = [118., 148., 174.][distance]
 	district.landscape.detail(Graphics.tier(prefs, "foliage"), distance)
-	graphics.reset()
+	var refresh := roundi(DisplayServer.screen_get_refresh_rate()) if OS.has_feature("android") else 0
+	graphics.reset(_base_scale() * get_window().size.y, refresh)
 	_render_scale()
 
 
@@ -218,11 +219,14 @@ static func scale_for(quality: String, height: int, fps := 60) -> float:
 	return clampf(cap / maxi(1, height), .25, [.65, .83, 1.0][level])
 
 
-func _render_scale() -> void:
-	var scale_3d := scale_for(prefs.quality, get_window().size.y, prefs.fps)
+func _base_scale() -> float:
 	if prefs.resolution != "PRESET":
-		scale_3d = [.6, .75, .9, 1.][Graphics.tier(prefs, "resolution")]
-	get_viewport().scaling_3d_scale = maxf(.25, scale_3d * graphics.factor)
+		return [.6, .75, .9, 1.][Graphics.tier(prefs, "resolution")]
+	return scale_for(prefs.quality, get_window().size.y, prefs.fps)
+
+
+func _render_scale() -> void:
+	get_viewport().scaling_3d_scale = maxf(.25, _base_scale() * graphics.factor)
 
 
 func _show(next: String) -> void:
@@ -241,6 +245,8 @@ func _show(next: String) -> void:
 	road.reset()
 	road.editing = state == "driving_layout"
 	road.visible = road.editing or (state == "play" and driving)
+	if not driving:
+		district.landscape.chase(Vector3.ZERO)
 	drive.audio(state == "play" and driving)
 	infected.pause_audio(state != "play")
 	actions.pause_audio(state != "play")
@@ -347,6 +353,11 @@ func _command(action: String) -> void:
 			_show("play")
 		"graphics":
 			_show("graphics")
+		"balanced_60":
+			prefs.merge(Graphics.BALANCED, true)
+			_apply_settings()
+			_save_settings()
+			menu.open("graphics", prefs)
 		"settings":
 			settings_from = state
 			_show("settings")
@@ -567,6 +578,8 @@ func _process(delta: float) -> void:
 		return
 	if prefs.adaptive and graphics.sample(Time.get_ticks_usec(), prefs.fps):
 		_render_scale()
+	if road.visible:
+		district.landscape.chase(walker.position + Vector3.UP - drive.camera.global_position)
 	district.landscape.follow(walker.position)
 	camp.sync(walker.position)
 	builder.sync(walker.position)

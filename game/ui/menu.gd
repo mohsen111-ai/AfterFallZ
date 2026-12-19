@@ -173,23 +173,25 @@ func _settings() -> void:
 	_slider(p + Vector2(0, 272), "scale", "Control size", .75, 1.35)
 	_slider(p + Vector2(0, 362), "opacity", "Control opacity", .3, 1)
 	_slider(p + Vector2(0, 452), "volume", "Sound volume", 0, 1)
+	var quality := Button.new()
 	for i in 3:
 		var key: String = ["quality", "fps", "stats"][i]
 		var options: Array = [["LOW", "MEDIUM", "HIGH"], Graphics.FPS, [false, true]][i]
 		var names: Array = ["Graphics", "Frame limit", "Diagnostics"]
 		_label(names[i], p + Vector2(550, 117 + i * 92), 26)
-		var btn := Button.new()
+		var btn := quality if i == 0 else Button.new()
 		btn.size = Vector2(241, 62)
 		btn.position = p + Vector2(777, 105 + i * 92)
 		btn.add_theme_font_override("font", FONT)
 		btn.add_theme_font_size_override("font_size", 24)
 		btn.add_theme_color_override("font_color", WHITE)
-		btn.text = _choice(prefs[key])
+		btn.text = Graphics.label(prefs) if key == "quality" else _choice(prefs[key])
 		btn.pressed.connect(
 			func():
 				var next: Variant = options[(options.find(prefs[key]) + 1) % options.size()]
 				btn.text = _choice(next)
 				changed.emit(key, next)
+				quality.text = Graphics.label(prefs)
 		)
 		add_child(btn)
 	_slider(p + Vector2(550, 364), "brightness", "Brightness", .75, 1.5)
@@ -211,6 +213,9 @@ func _graphics() -> void:
 		"Anti-aliasing",
 		"Adaptive resolution"
 	]
+	var hint := _label("", p + Vector2(0, 501), 23, FADED)
+	_graphics_hint(hint)
+	_button("APPLY BALANCED 60", "balanced_60", p + Vector2(537, 398), true, 483)
 	for i in labels.size():
 		var key: String = Graphics.CONTROLS.keys()[i]
 		var options: Array = Graphics.CONTROLS[key]
@@ -228,11 +233,9 @@ func _graphics() -> void:
 				var next: Variant = options[(options.find(prefs[key]) + 1) % options.size()]
 				btn.text = _choice(next)
 				changed.emit(key, next)
+				_graphics_hint(hint)
 		)
 		add_child(btn)
-	_label(
-		"Changing the graphics preset resets manual detail choices.", p + Vector2(0, 498), 24, FADED
-	)
 	var refresh := DisplayServer.screen_get_refresh_rate()
 	var rate := "%d Hz display" % roundi(refresh) if refresh > 0. else "Display rate unavailable"
 	_label(
@@ -245,6 +248,17 @@ func _graphics() -> void:
 		WHITE
 	)
 	_button("DONE", "back", p + Vector2(777, 552), true, 241)
+
+
+func _graphics_hint(hint: Label) -> void:
+	hint.add_theme_color_override("font_color", FADED)
+	if Graphics.label(prefs) == "BALANCED 60":
+		hint.text = "Balanced 60 active    /    Full textures, near shadows and adaptive resolution"
+	elif prefs.aa == "MSAA 4X" or prefs.resolution == "NATIVE":
+		hint.add_theme_color_override("font_color", Color("ffc170"))
+		hint.text = "High GPU load    /    Try Balanced 60 for driving and dense forests."
+	else:
+		hint.text = "Balanced 60 sets a 60 FPS limit and replaces manual graphics overrides."
 
 
 func _choice(value: Variant) -> String:

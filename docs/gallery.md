@@ -1,3 +1,21 @@
+# AfterFallZ 0.6.5 · Driving through the trees
+
+[Download the signed ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.5-arm64.apk) · [Verify the checksum](https://github.com/mohsen111-ai/AfterFallZ/blob/downloads/SHA256SUMS) · [Performance results](forest-performance.md)
+
+These paired frames use the game resources extracted from each APK and the same [scripted drive](../tests/forest_drive.gd). Godot 4.6.3 Mobile ran at 1280 × 576 on software Vulkan with Android ETC2 textures decoded to RGBA. Both drives used the same 76% 3D scale and 4× MSAA. The pickup followed the same path in third gear.
+
+| 0.6.4 | 0.6.5 |
+| --- | --- |
+| ![The camera enters the canopy](gallery/v64-drive-46.webp) | ![The pickup remains visible from the same position](gallery/v65-drive-46.webp) |
+| ![The camera passes a trunk](gallery/v64-drive-61.webp) | ![The trunk and pickup remain in view](gallery/v65-drive-61.webp) |
+| ![Driving down the slope](gallery/v64-drive-129.webp) | ![Driving down the same slope while new cells stream in](gallery/v65-drive-129.webp) |
+
+Open **Settings → Advanced Graphics** and select **Apply Balanced 60**. These menu captures use the source project on the same desktop renderer. The display refresh rate is unavailable on the virtual display.
+
+| Custom settings | Balanced 60 |
+| --- | --- |
+| ![Native and MSAA 4X warning](gallery/v65-overrides.webp) | ![Active Balanced 60 settings](gallery/v65-balanced.webp) |
+
 # AfterFallZ 0.6.4 · Forest and driving
 
 [Download the signed ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.4-arm64.apk) · [Verify the checksum](https://github.com/mohsen111-ai/AfterFallZ/blob/downloads/SHA256SUMS)
