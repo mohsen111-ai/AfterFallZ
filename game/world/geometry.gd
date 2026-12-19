@@ -21,7 +21,7 @@ static func use_shadow_proxy(visible: MeshInstance3D, key: String) -> void:
 	var proxy := MeshInstance3D.new()
 	proxy.mesh = _shadows.get_item_mesh(id)
 	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	proxy.visibility_range_end = visible.visibility_range_end
+	proxy.visibility_range_end = minf(visible.visibility_range_end, 55.)
 	visible.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visible.add_child(proxy)
 

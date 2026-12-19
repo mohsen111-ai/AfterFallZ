@@ -6,31 +6,58 @@ uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 uniform float gust = 1.;
 uniform float mip_bias;
 varying vec3 tint;
-varying float clip_level;
+varying flat float clip_level;
 varying vec2 bark_uv;
 
 void vertex() {
-	vec3 world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
-	float d = distance(world, CAMERA_POSITION_WORLD);
-	clip_level = mix(.33,.16,smoothstep(21.,101.,d));
+	// The skyline mesh stores UV.x + 3, including the -1 bark marker.
+	bool distant = UV.x > 1.5;
+	if (distant) {
+		UV.x -= 3.;
+		float bottom = mod(INSTANCE_CUSTOM.a, 10.);
+		if (UV.x >= 0.) {
+			if (VERTEX.y < .5) VERTEX.y = bottom;
+			UV.x += .5 * step(10., INSTANCE_CUSTOM.a);
+			COLOR.rgb *= INSTANCE_CUSTOM.rgb;
+		} else if (VERTEX.y > .5) {
+			VERTEX.y = bottom + 1.6;
+		}
+		vec2 right = normalize(vec2(MODELVIEW_MATRIX[0].x, MODELVIEW_MATRIX[2].x));
+		VERTEX.xz = right * VERTEX.x;
+		NORMAL = vec3(.0, 1., .0);
+	}
+	// World-stable asymmetry. Keep the base centered on its collision trunk.
+	vec2 lean = fract(MODEL_MATRIX[3].xz * vec2(.713,.473)) - .5;
+	float leader = max(0., VERTEX.y - .54);
+	VERTEX.xz += lean * (.018 * leader * leader);
 	tint = COLOR.rgb * COLOR.rgb;
 	bark_uv = vec2(VERTEX.y*.67,(VERTEX.x+.74*VERTEX.z)*1.73);
+	clip_level = distant ? .29 : .43;
 	if (UV.x >= 0.) {
-		float envelope = max(0.,VERTEX.y);
-		float sway = .65*sin(world.z*.49+world.x*.3+TIME*1.38)+.35*sin(world.x*1.46+TIME*2.53);
-		VERTEX.x += envelope * .011 * gust * sway;
-		NORMAL = normalize(vec3(NORMAL.x*.52,1.,NORMAL.z*.52));
+		vec3 world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
+		float sway = sin(world.z*.49+world.x*.3+TIME*1.38);
+		VERTEX.x += max(0.,VERTEX.y) * .011 * gust * sway;
+		if (distant) {
+			// Vary the outline and keep the canopy in front of its trunk.
+			if (lean.x > 0.) UV.x = floor(UV.x*2.) + .5 - UV.x;
+			vec2 front = vec2(MODELVIEW_MATRIX[0].z, MODELVIEW_MATRIX[2].z);
+			VERTEX.xz += front * (.15 / max(.01, length(MODEL_MATRIX[0].xyz)));
+		}
+		if (!distant) {
+			NORMAL = normalize(vec3(VERTEX.x*.39,1.,VERTEX.z*.39));
+			tint *= mix(.62,1.19,clamp(dot(VERTEX.xz,VERTEX.xz)*.34,0.,1.));
+		}
 	}
 }
 
 void fragment() {
 	if(UV.x<0.) {
 		vec3 grain = textureGrad(bark,.005+.49*fract(bark_uv),dFdx(bark_uv)*.49,dFdy(bark_uv)*.49).rgb;
-		ALBEDO = tint * (.24+2.84*grain);
+		ALBEDO = tint * (.36+2.95*grain);
 		ALPHA = 1.;
 	} else {
 		vec4 leaf = texture(foliage,UV,mip_bias);
-		ALBEDO = tint*(.31+leaf.rgb*1.29);
+		ALBEDO = tint*(.21+leaf.rgb*1.72);
 		ALPHA = leaf.a;
 	}
 	ALPHA_SCISSOR_THRESHOLD = clip_level;

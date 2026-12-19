@@ -40,6 +40,8 @@ func _measure() -> void:
 	walker.set_physics_process(false)
 	game.hud.hide()
 	var totals := Vector3.ZERO
+	var samples := clampi(OS.get_environment("AFZ_SAMPLE_FRAMES").to_int(), 0, 600)
+	var medians := PackedFloat64Array()
 	for view in VIEWS:
 		var eye: Vector3 = view[1]
 		var target: Vector3 = view[2]
@@ -60,6 +62,20 @@ func _measure() -> void:
 		var cost := _counts()
 		totals += cost
 		print(view[0], " ", cost)
+		if samples > 0:
+			# Measure presented work separately from loading and saving images.
+			# This includes engine and driver time on this host, not GPU timings.
+			for i in 6:
+				await RenderingServer.frame_post_draw
+			var frames := PackedFloat64Array()
+			for i in samples:
+				var now := Time.get_ticks_usec()
+				await RenderingServer.frame_post_draw
+				frames.append((Time.get_ticks_usec() - now) * .001)
+			frames.sort()
+			var mid := (frames[(samples - 1) >> 1] + frames[samples >> 1]) * .5
+			medians.append(mid)
+			print(view[0], " median ms ", mid)
 		if OS.has_environment("AFZ_REPORT"):
 			var path := OS.get_environment("AFZ_REPORT").path_join(view[0] + ".webp")
 			var error := root.get_texture().get_image().save_webp(path, true, .94)
@@ -72,6 +88,11 @@ func _measure() -> void:
 		" mean (visible primitives, shadow primitives, visible calls) ",
 		totals / VIEWS.size()
 	)
+	if samples > 0:
+		var sum := 0.
+		for value in medians:
+			sum += value
+		print("Mean of ten view medians (ms) ", sum / medians.size())
 	game.queue_free()
 	await process_frame
 	OS.delay_msec(150)

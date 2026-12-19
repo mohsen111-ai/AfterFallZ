@@ -61,8 +61,12 @@ void fragment() {
 	road *= (.31+1.49*chips.rgb) * (1.-.56*pit);
 	pool=max(pool,rain*pit);
 	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(relief.x,0.,-relief.y)*(.53-.48*pool));
-	float grazing = pow(1.0 - clamp(dot(NORMAL,VIEW), .0, 1.), 3.);
+
 	ALBEDO = road * (1. - .34 * rain - .19 * pool);
 	ROUGHNESS = clamp(chips.a+.08-.32*rain-.46*pool,.077,1.);
-	EMISSION = mix(vec3(.048,.078,.13), vec3(.35,.41,.47), day) * (.08 * rain + pool) * (.13 + .68 * grazing);
+	if (rain > 0.) {
+		float edge = 1. - clamp(dot(NORMAL,VIEW), .0, 1.);
+		vec3 reflected = mix(vec3(.048,.078,.13), vec3(.35,.41,.47), day);
+		EMISSION = reflected * (.08 * rain + pool) * (.13 + .68 * edge * edge * edge);
+	}
 }

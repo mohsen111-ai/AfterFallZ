@@ -109,6 +109,11 @@ func _check() -> void:
 	)
 	var scale = game.Graphics.new()
 	var us := 1
+	for i in 148:
+		scale.sample(us, 60)
+		us += 18100
+	expect(scale.factor < 1., "Sustained 55 FPS activates adaptation at 60")
+	scale.reset()
 	for i in 301:
 		scale.sample(us, 120)
 		us += 20000

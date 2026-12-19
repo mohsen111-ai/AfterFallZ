@@ -1,10 +1,9 @@
-## One loop per surface. Blend without restarting when crossing the verge.
+## Keep rolling noise continuous and layer softer grit over loose ground.
 extends AudioStreamPlayer
 
 var _asphalt := AudioStreamPlayer.new()
 var _gravel := AudioStreamPlayer.new()
 var _bump := AudioStreamPlayer.new()
-var _mix := 0.0
 var _rpm := 1.0
 
 
@@ -33,16 +32,15 @@ func bump(speed: float) -> void:
 
 
 func mix_road(
-	delta: float, speed: float, gear: int, pedal: float, rough: bool, pitch: float
+	delta: float, speed: float, gear: int, pedal: float, loose: float, pitch: float
 ) -> void:
 	var target: float = .82 + .15 * pedal + speed * .21 / [1.24, 1.0, 1.78, 2.58][gear]
 	_rpm = move_toward(_rpm, target, delta * (3.8 if target < _rpm else 2.6))
 	pitch_scale = _rpm * pitch
 	volume_db = -22 + pedal * 5 + minf(speed * .24, 4)
-	_mix = move_toward(_mix, float(rough), delta * 4.3)
 	var volume := smoothstep(0, 5, speed) * (.10 + speed * .005)
-	_surface(_asphalt, volume * (1 - _mix), speed)
-	_surface(_gravel, volume * _mix * 1.15, speed)
+	_surface(_asphalt, volume * (1. - .16 * loose), speed)
+	_surface(_gravel, volume * loose * .36, speed)
 
 
 func _surface(layer: AudioStreamPlayer, gain: float, speed: float) -> void:

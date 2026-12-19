@@ -89,16 +89,28 @@ func _check_rendering() -> void:
 	)
 	_expect(
 		(
-			is_equal_approx(game.scale_for("HIGH", 1224) * 1224, 960.0)
+			is_equal_approx(game.scale_for("HIGH", 1224, 30) * 1224, 960.0)
+			and is_equal_approx(game.scale_for("HIGH", 1224) * 1224, 900.0)
+			and is_equal_approx(game.scale_for("HIGH", 1224, 90) * 1224, 864.0)
+			and is_equal_approx(game.scale_for("HIGH", 1224, 120) * 1224, 800.0)
 			and is_equal_approx(game.scale_for("MEDIUM", 1224) * 1224, 800.0)
 			and is_equal_approx(game.scale_for("LOW", 1224) * 1224, 640.0)
 			and is_equal_approx(game.scale_for("HIGH", 720), 1.0)
 		),
 		"3D resolution bounded on high density screens"
 	)
+	game._change("fps", 60)
+	_expect(root.msaa_3d == Viewport.MSAA_DISABLED, "High 60 avoids multisample overhead")
+	game._change("aa", "FXAA")
+	game._change("fps", 120)
+	_expect(
+		root.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA
+		and root.msaa_3d == Viewport.MSAA_DISABLED,
+		"Manual FXAA survives frame limit changes"
+	)
 	game._change("quality", "MEDIUM")
 	_expect(
-		root.msaa_3d == Viewport.MSAA_DISABLED and sun.shadow_enabled,
+		root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED and root.msaa_3d == Viewport.MSAA_DISABLED and sun.shadow_enabled,
 		"Medium keeps shadows without MSAA"
 	)
 	game._change("fps", 30)

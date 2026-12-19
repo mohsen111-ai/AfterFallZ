@@ -404,13 +404,32 @@ func _contacts() -> void:
 			and car.pos.y > 1
 			and game.drive.rough
 			and game.drive.motor._gravel.playing
-			and not game.drive.motor._asphalt.playing
+			and game.drive.motor._asphalt.playing
+			and game.drive.motor._gravel.volume_db < game.drive.motor._asphalt.volume_db - 6
 		),
 		"Climb the hillside east of the pumps with suspension and loose-surface audio"
 	)
 
 
 func _route() -> void:
+	# Start on the forecourt and cross the apron into the open hillside.
+	await _stage(Vector3(20, 0, 0), PI / 2)
+	var highway: float = game.run.garage.top_speed(0)
+	game.drive.speed = highway
+	_drive_button("gas", true)
+	await _frames(15)
+	_check(
+		game.drive.rough and game.drive._loose > 0 and game.drive._loose < .35
+		and game.drive.speed > highway - .3,
+		"Leaving pavement blends tire contact without a speed step"
+	)
+	await _frames(47)
+	_drive_button("gas", false)
+	_check(
+		is_equal_approx(game.drive._loose, 1.) and game.drive.gear == 3
+		and game.drive.speed >= highway * .90 and game.drive.speed < highway,
+		"Full throttle on grass keeps third gear and at least 90% of road speed"
+	)
 	await _stage(Vector3(-222, 0, 175), PI / 2.0)
 	var car: Dictionary = game.run.garage.cars[0]
 	_drive_button("gas", true)

@@ -2,6 +2,7 @@
 ## individual plants to furnished buildings belongs to a streamed cell.
 extends Node3D
 
+const Canopy = preload("res://world/canopy.gd")
 const Stand = preload("res://world/stand.gd")
 const Vehicles = preload("res://world/vehicles.gd")
 const Fallen = preload("res://world/fallen.gd")
@@ -14,7 +15,7 @@ const Residence = preload("res://world/residence.gd")
 const Shelter = preload("res://world/shelter.gd")
 const RADIUS := 2
 const GRASS := [Color("95874e"), Color("727544"), Color("796c3d")]
-const PINES := [Color("30463d"), Color("43533b"), Color("33433e")]
+const PINES := [Color("394f49"), Color("48573c"), Color("364a40")]
 
 var fleet := Vehicles.new()
 var rng := RandomNumberGenerator.new()
@@ -26,6 +27,9 @@ var _details: Array[Callable] = []
 var _designs: Array[Node] = []
 var _meshes: Dictionary = {}
 var _casters: Dictionary = {}
+var _skyline: ArrayMesh
+var _forests: Dictionary[Vector2i, Canopy] = {}
+var _viewer := Vector2.INF
 var _last := Vector2i(10000, 10000)
 var _horizon := Node3D.new()
 var _plots: Dictionary = {}
@@ -42,7 +46,7 @@ func _ready() -> void:
 	_trunk.height = 3.4
 	_road()
 	_utility_lines()
-	ground.bake(self, true, false, 74)
+	ground.bake(self, true, false, 43)
 	ground = Geometry.new()
 	add_child(_horizon)
 	_ridges()
@@ -92,6 +96,7 @@ func follow(p: Vector3, immediate := false) -> void:
 				remove_child(cell)
 				cell.queue_free()
 				active.erase(key)
+				_forests.erase(key)
 				if key == _building:
 					_details.clear()
 		_queue.sort_custom(
@@ -109,6 +114,16 @@ func follow(p: Vector3, immediate := false) -> void:
 			job.call()
 		if not immediate:
 			break
+
+	var point := Vector2(p.x, p.z)
+	if point.distance_squared_to(_viewer) >= 4. or immediate:
+		_viewer = point
+		for key in _forests:
+			_forests[key].follow(point - Vector2(key) * Atlas.CELL, _branch_range())
+
+
+func _branch_range() -> float:
+	return [18., 23., 28.][_distance]
 
 
 func _fill(key: Vector2i) -> void:
@@ -301,11 +316,23 @@ func _plant_grove(
 	cell: Node3D, trees: PackedVector2Array, groups: Dictionary, shades: Dictionary
 ) -> void:
 	Relief.shade_grove(cell, trees)
+	var forest := Canopy.new()
+	var key := Atlas.cell_at(cell.position)
 	for model in groups:
-		var reach := 205.0 if model == "pine" or model.begins_with("tree_") else 91.0
+		if _casters.has(model):
+			forest.include(_meshes[model], groups[model], shades[model])
+			_shadow(cell, model, groups[model])
+			continue
+		var reach := 84.
 		if model in ["rock_smallFlatC", "flower_yellowA"]:
 			reach = 65
 		_batch(cell, model, groups[model], reach, shades[model])
+	forest.finish(_skyline)
+	_forests[key] = forest
+	_adjust_batch(forest)
+	cell.add_child(forest)
+	if _viewer.is_finite():
+		forest.follow(_viewer - Vector2(key) * Atlas.CELL, _branch_range())
 
 
 static func _cover(p: Vector2) -> float:
@@ -374,6 +401,7 @@ func _prepare_foliage() -> void:
 	foliage.shader = preload("res://world/stand.gdshader")
 	foliage.set_shader_parameter("foliage", preload("res://art/district/botany.png"))
 	foliage.set_shader_parameter("bark", preload("res://art/district/workshop_color.png"))
+	_skyline = Stand.new().skyline(foliage)
 	_meshes["pine"] = Stand.new().tree("pine", 10., foliage)
 	_meshes["fern"] = Stand.new().fern(foliage)
 	var stone := ShaderMaterial.new()
@@ -464,54 +492,45 @@ func _grass(cell: Node3D, start: Vector2, sites: Array[Vector2], patch: int) -> 
 	_batch(cell, "grass", poses, 61, colors)
 
 
-# Use a closed trunk and crown for the shadow pass.
-# The lowest branches vary by species, particularly on the tall bare pines.
+# Closed shadow hull, with a thinner trunk below the crown. Keep the
+# underside because short evening shadows can be seen from uphill.
 func _crown(key: String) -> ArrayMesh:
 	var silhouette := Geometry.new()
 	var size: Vector3 = _meshes[key].get_aabb().size
-	var base := .44
-	var leaf := Color("676e3d")
-	var bark := Color("986b5e")
-	match key:
-		"pine":
-			base = .26
-			leaf = Color("43533e")
-			bark = Color("48342b")
-		"tree_pineRoundC":
-			base = .12
-		"tree_pineTallB_detailed":
-			base = .53
-		"tree_pineDefaultB", "tree_thin_dark", "tree_detailed":
-			base = .35
-		"tree_oak_fall":
-			leaf = Color("bc8358")
-			bark = Color("d7d0c6")
-	var foot := Vector3.UP * size.y * base
-	var peak := Vector3.UP * size.y
-	var radius := size.y * (.019 if key == "pine" else .037)
-	silhouette.beam(Vector3.ZERO, foot.lerp(peak, .15), radius, bark, radius * .7, 3)
 	var conifer := key == "pine" or key.begins_with("tree_pine")
-	for i in 5:
-		var angle := i * TAU / 5
-		var next := (i + 1) * TAU / 5
-		var a := Vector3(cos(angle), 0, sin(angle)) * size * .49
-		var b := Vector3(cos(next), 0, sin(next)) * size * .49
-		if conifer:
-			var middle := foot.lerp(peak, .41)
-			var tip := foot.lerp(peak, .8)
-			silhouette.tri(tip, foot + a, foot + b, leaf)
-			silhouette.tri(foot, foot + b, foot + a, leaf.darkened(.22))
-			silhouette.tri(peak, middle + a * .7, middle + b * .7, leaf.lightened(.05))
-			silhouette.tri(middle, middle + b * .7, middle + a * .7, leaf.darkened(.15))
-		else:
-			var lower := foot.lerp(peak, .17)
-			var upper := foot.lerp(peak, .76) + Vector3.RIGHT * size.x * .06
-			var left := upper + a * .82
-			var right := upper + b * .82
-			silhouette.tri(foot, lower + b, lower + a, leaf.darkened(.18))
-			silhouette.quad(lower + a, lower + b, right, left, leaf)
-			silhouette.tri(peak, left, right, leaf.lightened(.07))
+	var base := .24 if conifer else .38
+	if "Tall" in key:
+		base = .34
+	var foot := Vector3.UP * size.y * base
+	var top := Vector3.UP * size.y
+	var shoulder := foot.lerp(top, .18 if conifer else .55)
+	var radius := size.y * .022
+	for i in 3:
+		var a := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 3.) * radius
+		var b := a.rotated(Vector3.UP, TAU / 3.)
+		silhouette.quad(a, foot + a, foot + b, b, Color.WHITE)
+	for i in 4:
+		var a := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 2.)
+		var b := a.rotated(Vector3.UP, PI / 2.)
+		var left := shoulder + a * size * .42
+		var right := shoulder + b * size * .42
+		silhouette.tri(top, right, left, Color.WHITE)
+		silhouette.tri(foot, left, right, Color.WHITE)
 	return silhouette.mesh()
+
+
+func _shadow(parent: Node, key: String, poses: Array[Transform3D]) -> void:
+	var shadow := MultiMeshInstance3D.new()
+	var stand := MultiMesh.new()
+	stand.transform_format = MultiMesh.TRANSFORM_3D
+	stand.mesh = _casters[key]
+	stand.instance_count = poses.size()
+	for i in poses.size():
+		stand.set_instance_transform(i, poses[i])
+	shadow.multimesh = stand
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shadow.visibility_range_end = 126
+	parent.add_child(shadow)
 
 
 func _batch(
@@ -536,18 +555,6 @@ func _batch(
 		if _plots.has(cell):
 			_trim(node, _plots[cell])
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if key == "pine" or key.begins_with("tree_"):
-		var shadow := MultiMeshInstance3D.new()
-		var stand := MultiMesh.new()
-		stand.transform_format = MultiMesh.TRANSFORM_3D
-		stand.mesh = _casters[key]
-		stand.instance_count = poses.size()
-		for i in poses.size():
-			stand.set_instance_transform(i, poses[i])
-		shadow.multimesh = stand
-		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		shadow.visibility_range_end = 172
-		parent.add_child(shadow)
 	node.set_meta("reach", reach)
 	node.set_meta(
 		"cover",
@@ -573,6 +580,7 @@ func detail(density: int, distance: int) -> void:
 		return
 	_density = density
 	_distance = distance
+	_viewer = Vector2.INF
 	for cell in active.values():
 		for node in cell.get_children():
 			if node is MultiMeshInstance3D and node.has_meta("reach"):
@@ -715,6 +723,9 @@ func _road() -> void:
 		var s := rng.randf_range(.02, .18)
 		var color := Color("69604e").lightened(rng.randf_range(0, .24))
 		var offset := Vector3.RIGHT.rotated(Vector3.UP, i) * s * .57
+		# Keep the original random sequence and discard subpixel chips.
+		if s < .101:
+			continue
 		var peak := p + Vector3.UP * s * .24
 		for j in 3:
 			var next := offset.rotated(Vector3.UP, -TAU / 3)
@@ -752,7 +763,7 @@ func _ridges() -> void:
 	# Stagger the faces of three mountain chains. The high chain has
 	# split, snow-lit tops, the near one a ragged fringe of spruce.
 	for layer in 3:
-		var count := 189
+		var count := 144
 		var points: Array[Vector3] = []
 		var radius := 205.0 + layer * 31.0
 		for i in count:

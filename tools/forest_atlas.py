@@ -31,57 +31,83 @@ def leaf(p, a, length, w, v):
     pen.polygon((p,left,tip),shade(v*.85))
     pen.polygon((p,right,tip),shade(v))
 
-def spray(p, a, length, v, scale):
-    tip = shift(p,a,length)
-    pen.line([p,tip],shade(v*.61,1.19),max(1,int(scale*8)))
-    for i in range(23):
-        t=(i+.25)/23
-        at=shift(p,a,length*t)
-        for s in [-1,1]:
-            tilt=a+s*u(.37,1.47)
-            size=scale*(43+u(-15,13))*(1-.5*t)
-            leaf(at,tilt,size,scale*u(3,8),v*u(.78,1.22))
+# Fine needles are baked once. Each drooping twig has a dark underside,
+# a tapered woody core, green tips and a separate highlight on new growth.
+def twig(p, a, length, value, size):
+    end = shift(p, a, length)
+    pen.line((p, end), shade(.63*value, 1.25), max(1, int(size*4)))
+    for i in range(16):
+        t = (i+u(0,.85))/16
+        centre = shift(p, a, length*t)
+        for sign in (-1, 1):
+            angle = a+sign*u(.26,1.28)
+            leaf(centre, angle, size*u(18,43)*(1.-.57*t),
+                 size*u(4,8), value*(.74+.37*t)*u(.81,1.2))
 
-def limb(p, a, length, v):
-    pen.line((p,shift(p,a,length)),shade(91,1.26),max(1,int(length/38)))
-    for j in range(11):
-        t=(j+.01)/11
-        for s in [-1,1]:
-            angle=a+s*u(.22,1.31)
-            spray(shift(p,a,t*length),angle,(.36-.19*t)*length*u(.72,1.21),v*(.65+.38*t)*u(.81,1.17),length/545)
+def spray(p, a, extent, value, size):
+    last = p
+    for j in range(14):
+        t = (j+1)/14
+        q = shift(p, a+.18*sin(pi*t), extent*t)
+        pen.line([last,q],shade(96,1.32),max(1,int(size*(9-6*t))))
+        for side in (-1,1):
+            offset = a+side*u(.53,1.56)*(1.-.4*t)
+            length = size*u(80,166)*(1.-.66*t)
+            twig(q,offset,length,value*(.73+.34*t)*u(.82,1.21),size)
+        last = q
+    twig(q,a,64*size,1.22*value,size)
 
+# A distant fir seen in elevation. Higher whorls shade lower ones.
 start()
-for j in range(10):
-    t=j/10
+for i in reversed(range(12)):
+    t = i/12
+    height = 64+745*t
     for sign in (-1,1):
-        p=512,92+657*t+u(-23,23)
-        limb(p,sign*(1.25+.79*t+u(-.14,.23)),(91+389*t)*u(.78,1.1),189-56*t)
-for j in range(18):
-    t=j/18
-    limb((512,145+731*t),u(-.96,.96)+pi,89+105*t,u(136,228))
-spray((512,165),0,132,221,.73)
+        width = (42+415*t**.81)*u(.59,1.1)
+        start_at = (512+9*sin(i),height+u(-14,14))
+        end = (512+width*sign,height+width*(.09+.15*t))
+        pen.line((start_at,end),shade(94,1.2),6)
+        for j in range(10):
+            z = j/10
+            point = (512+sign*width*z,height+width*(.09+.15*t)*z+.086*width*sin(z*pi))
+            light = (202-42*t)*(.69+.43*z)
+            for offset in (2.34,1.75,.84):
+                spray(point,sign*(offset+u(-.24,.24)),u(33,97)*(.51+.5*t),
+                      light*u(.81,1.3),.14+.092*t)
+    spray((512,height+34),u(-.8,.8),98,204,.25)
+twig((512,98),.025,79,236,.26)
 done(0)
 
+# Forked broadleaf spray. Larger sunlit leaf clusters break up the outline.
 start()
-for i in range(65):
-    a=i*2.398
-    r=(i/65)**.48*u(283,432)
-    p=shift((512,525),a,r)
-    pen.line([(512,913),p],shade(96,1.15),6)
-for i in range(96):
-    a=i*2.398
-    r=(1.-i/97)**.48*u(320,432)
-    p=shift((512,499),a,r)
-    light=u(121,196)+24*cos(a)
-    for k in range(94):
-        q=shift(p,u(0,2*pi),u(4,140))
-        leaf(q,u(-2.7,2.7),u(20,56),u(6,18),light*u(.63,1.32))
+clusters = []
+for i in range(25):
+    a = (i%2*2-1)*u(.11,1.63)
+    centre = shift((512,609),a,u(211,403))
+    pen.line(((512,975),centre),shade(99,1.25),7)
+    for j in range(8):
+        p = shift(centre,u(-pi,pi),u(15,116))
+        pen.line((centre,p),shade(104,1.19),4)
+        clusters.append((p,u(128,225)))
+for (x,y),v in sorted(clusters, key=lambda c:-c[0][1]):
+    for j in range(53):
+        a = u(-pi,pi)
+        r = u(1,91)
+        leaf(shift((x,y),a,r),a+u(-.7,.7),u(16,48),u(7,16),v*u(.7,1.17)*(1.+.15*cos(a)))
 done(1)
 
+# A single fir bough viewed from above, including the bare branch heel.
 start()
-for j in range(7):
-    limb((512,1006),(j-3)*.244,729-54*abs(j-3),u(104,179))
-limb((511,703),.04,653,209)
+pen.line(((512,1019),(512,168)),shade(121,1.25),17)
+for j in reversed(range(13)):
+    t = j/13
+    for sign in (-1,1):
+        angle = sign*(.52+.91*t+u(-.15,.18))
+        origin = (512,239+t*662+u(-21,21))
+        reach = (136+259*t**.61)*u(.75,1.1)
+        spray(origin,angle,reach,196-24*t,u(.61,.96))
+        spray(origin,angle*.69,reach*.78,221-22*t,.66)
+spray((512,288),-.06,214,229,.7)
 done(2)
 
 start()

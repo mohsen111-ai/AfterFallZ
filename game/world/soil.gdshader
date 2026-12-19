@@ -9,12 +9,14 @@ uniform float mip_bias;
 varying vec2 ground;
 varying vec2 cell;
 varying float height;
+varying float slope;
 varying vec3 soil;
 
 void vertex() {
 	cell = VERTEX.xz * .01;
 	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	height = VERTEX.y;
+	slope = 1. - clamp(NORMAL.y, 0., 1.);
 	soil = pow(COLOR.rgb, vec3(2.2));
 }
 
@@ -24,7 +26,6 @@ void fragment() {
 	vec2 uv = ground*.196 + .18*patches;
 	vec4 paint = texture(surface_color,uv,mip_bias);
 	vec2 grit = texture(relief_map,uv,mip_bias).rg*2.-1.;
-	float slope = 1.-clamp((INV_VIEW_MATRIX*vec4(NORMAL,0.)).y,0.,1.);
 	float cover = smoothstep(.44,.65,patches.x*.59+patches.y*.41+.15*(paint.r-.32)-shade*.19);
 	float bank = 1.-smoothstep(-.64,.25,height+patches.y*.43);
 	float lane = abs(mod(ground.x+150.,300.)-150.);

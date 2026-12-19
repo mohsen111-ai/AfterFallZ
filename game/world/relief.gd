@@ -15,6 +15,7 @@ static var _noise: ImageTexture
 static var _house: ShaderMaterial
 static var _patina := ShaderMaterial.new()
 static var _ranges := ShaderMaterial.new()
+static var _outer_grid := PackedInt32Array()
 static var _soil_instances: Array[WeakRef] = []
 static var _road := ShaderMaterial.new()
 
@@ -152,6 +153,32 @@ static func height(p: Vector2) -> float:
 	return a * (1 - v) + _read(i + WIDTH) * (v - u) + d * u
 
 
+# Share one coarse index pattern between dry cells. Fan each 10 m square
+# around its midpoint, retaining every vertex on all four cell borders.
+# A neighboring tile can use either LOD without exposing a gap.
+static func outer_grid() -> PackedInt32Array:
+	if not _outer_grid.is_empty():
+		return _outer_grid
+	var stride := N + 1
+	for z in range(0, N, 2):
+		for x in range(0, N, 2):
+			var a := x + z * stride
+			var middle := a + stride + 1
+			var edge := a
+			var border := [z == 0, x == N - 2, z == N - 2, x == 0]
+			var steps := [1, stride, -1, -stride]
+			for j in 4:
+				var delta: int = steps[j]
+				if border[j]:
+					_outer_grid.append_array(PackedInt32Array([middle, edge, edge + delta]))
+					edge += delta
+				else:
+					delta *= 2
+				_outer_grid.append_array(PackedInt32Array([middle, edge, edge + delta]))
+				edge += delta
+	return _outer_grid
+
+
 static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -192,7 +219,10 @@ static func build(cell: Node3D, body: StaticBody3D, start: Vector2) -> void:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var lods := {}
+	if water_indices.is_empty() and indices.size() == N * N * 6:
+		lods[.27] = outer_grid()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	_materials()
 	mesh.surface_set_material(0, _soil)
 	var plot := MeshInstance3D.new()

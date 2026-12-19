@@ -184,10 +184,20 @@ func _apply_settings() -> void:
 	district.sunlight.shadow_enabled = shadows > 0
 	district.sunlight.directional_shadow_max_distance = 26 if shadows == 1 else 40
 	walker.torch.shadow_enabled = shadows == 2
-	var aa := Graphics.tier(prefs, "aa")
-	if prefs.aa == "PRESET":
-		aa = 1 if prefs.quality == "HIGH" else 0
-	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][aa]
+	var aa: String = prefs.aa
+	if aa == "PRESET":
+		# Reserve multisampling for the 30 Hz quality target. FXAA and
+		# multisampling remain available as independent overrides.
+		aa = "MSAA 2X" if prefs.quality == "HIGH" and prefs.fps == 30 else "OFF"
+	var viewport := get_viewport()
+	viewport.msaa_3d = {
+		"MSAA 2X": Viewport.MSAA_2X, "MSAA 4X": Viewport.MSAA_4X
+	}.get(aa, Viewport.MSAA_DISABLED)
+	viewport.screen_space_aa = (
+		Viewport.SCREEN_SPACE_AA_FXAA if aa == "FXAA" else Viewport.SCREEN_SPACE_AA_DISABLED
+	)
+	# Keep the same close meshes, spend fewer vertices on subpixel details.
+	viewport.mesh_lod_threshold = 1.6 if prefs.quality == "HIGH" else 1.9
 	get_viewport().use_occlusion_culling = true
 	var bias: float = [1.35, .53, 0.][Graphics.tier(prefs, "textures")]
 	Relief.surfaces("mip_bias", bias)
@@ -200,14 +210,16 @@ func _apply_settings() -> void:
 
 
 # Bound fill cost on high-density panels. Only the 3D buffer is scaled.
-static func scale_for(quality: String, height: int) -> float:
+static func scale_for(quality: String, height: int, fps := 60) -> float:
 	var level := ["LOW", "MEDIUM", "HIGH"].find(quality)
 	var cap: float = [640, 800, 960][level]
+	if quality == "HIGH":
+		cap = {30: 960., 60: 900., 90: 864., 120: 800.}.get(fps, 900.)
 	return clampf(cap / maxi(1, height), .25, [.65, .83, 1.0][level])
 
 
 func _render_scale() -> void:
-	var scale_3d := scale_for(prefs.quality, get_window().size.y)
+	var scale_3d := scale_for(prefs.quality, get_window().size.y, prefs.fps)
 	if prefs.resolution != "PRESET":
 		scale_3d = [.6, .75, .9, 1.][Graphics.tier(prefs, "resolution")]
 	get_viewport().scaling_3d_scale = maxf(.25, scale_3d * graphics.factor)

@@ -13,7 +13,7 @@ func _initialize() -> void:
 	for key in Vehicles.FLEET:
 		var scene: Node3D = Vehicles.FLEET[key].instantiate()
 		var model: MeshInstance3D = scene.find_children("*", "MeshInstance3D")[0]
-		_bake(key, model.mesh, 2100)
+		_bake(key, model.mesh, 850)
 		scene.free()
 	for entry in Fallen.ROAD + Fallen.HOMES.values():
 		var key: String = entry[0]

@@ -17,6 +17,7 @@ var speed := 0.0
 var steer := 0.0
 var roll := 0.0
 var rough := false
+var _loose := 0.0
 var gear := 1
 var warning := ""
 var orbit := 0.0
@@ -81,6 +82,7 @@ func enter(id: int, walker: Walker) -> void:
 	_hull.exclude = [_body.get_rid(), walker.get_rid()]
 	speed = 0
 	steer = 0
+	_loose = 0.0
 	gear = 1
 	roll = 0
 	orbit = 0
@@ -174,19 +176,26 @@ func tick(delta: float, input: Vector2, braking: bool, walker: Walker) -> void:
 	var car: Dictionary = garage.cars[id]
 	var spec: Array = Garage.SPECS[Garage.name_of(id)]
 	var p := Vector2(_body.position.x, _body.position.z)
-	rough = Atlas.road_distance(p) > 5.25 and not Atlas.PAD.has_point(p)
+	# Wear still uses the original loose-ground boundary. Grip and tire noise
+	# blend over the shoulder and across the two axles, even at highway speed.
+	var road := Atlas.road_distance(p)
+	var apron := p.distance_to(p.clamp(Atlas.PAD.position, Atlas.PAD.end))
+	rough = road > 5.25 and apron > 0.
+	var contact := smoothstep(0., 2.8, minf(road - 4.25, apron))
+	_loose = move_toward(_loose, contact, delta * 1.25)
 	var trail: bool = bool(car.mods & Garage.TRAIL)
-	var limit := garage.top_speed(id)
-	if rough:
-		limit *= .86 if trail else .52
+	var limit := garage.top_speed(id) * (1. if trail else 1. - .09 * _loose)
 	var running := garage.fault(id).is_empty()
 	var pedal := input.y if running and not braking else 0.0
 	var previous := speed
 	var target := pedal * (limit if pedal >= 0 else 5.7)
 	var slowing := braking or pedal * speed < 0 or not running
-	var acceleration: float = spec[3] if pedal else (3.1 if rough else 1.92)
+	var acceleration: float = spec[3] if pedal else (1.92 + .36 * _loose)
 	if slowing:
 		acceleration = 12.5
+	elif pedal > 0. and speed > limit:
+		# Roll off excess speed gradually without applying the brakes.
+		acceleration = 1.05
 	speed = move_toward(speed, target, acceleration * delta)
 	# A short tap should correct a lane, a hold should turn tightly at low speed.
 	var response := 5.7 if steer * input.x >= 0 else 3.45
@@ -196,8 +205,8 @@ func tick(delta: float, input: Vector2, braking: bool, walker: Walker) -> void:
 		warning = ""
 	if absf(speed) > .001:
 		var turning := steer * lerpf(.64, .155, smoothstep(2, 17, absf(speed)))
-		if rough and not trail:
-			turning *= .75
+		if not trail:
+			turning *= 1. - .065 * _loose
 		_step(id, car, delta, turning)
 	var pace := absf(speed)
 	if speed < 0:
@@ -208,7 +217,7 @@ func tick(delta: float, input: Vector2, braking: bool, walker: Walker) -> void:
 		gear = 2
 	else:
 		gear = 1
-	motor.mix_road(delta, pace, gear, absf(pedal), rough, _pitch)
+	motor.mix_road(delta, pace, gear, absf(pedal), _loose, _pitch)
 	var pitch := clampf((speed - previous) / delta, -15, 8) * .003
 	var lean := steer * smoothstep(0, 8, pace) * .054
 	_body_lean = _body_lean.lerp(Vector2(pitch, lean), 1 - exp(-delta * 8))

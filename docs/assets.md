@@ -156,6 +156,10 @@ The full shortlist follows. Except for the assets documented above, these remain
 | VFX | [Antxxn](https://antxxnassets.itch.io/lowpoly-vfx-godot4-free), [PYROLUX Lite](https://gennai.itch.io/pyrolux-lite), Kenney [Smoke](https://kenney.nl/assets/smoke-particles) and [Particle Pack](https://kenney.nl/assets/particle-pack) |
 | Icons | [Game Icons](https://game-icons.net/) (check each artist for CC BY 3.0 or CC0) |
 
+## Forest and driving · 0.6.4
+
+The original 2048 × 2048 tree and fern atlas comes from [forest_atlas.py](../tools/forest_atlas.py). [Stand](../game/world/stand.gd) builds the close branches and the distant silhouettes. [Canopy](../game/world/canopy.gd) switches the visible instances. The existing engine and tire recordings are reused. No new third-party assets were added. [The shadow baker](../tools/bake_shadows.gd) reduces the vehicle casters further under the licenses below. Visible car meshes retain their original credits.
+
 ## District renewal · 0.6.3
 
 The 2048 × 2048 textures in `game/art/district` are original AfterFallZ assets. No external texture pack or marketplace files are required. The offline source generators use NumPy, SciPy and Pillow. Run `python3 tools/district_materials.py` and `python3 tools/forest_atlas.py` to regenerate. The color maps carry roughness in alpha. Relief maps store tangent-space XY and metallic in B. Soil and asphalt are dielectrics. The workshop atlas covers timber, mineral surfaces, oxidized metal and fabric. Godot uses mipmapped ETC2 on Android. The tree silhouettes, individual boughs and ferns share the cutout atlas and procedural meshes in `stand.gd`. Existing furnishings, foliage props and debris retain the original licensed sources listed above.

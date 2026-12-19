@@ -56,7 +56,7 @@ static func visual(id: int, mods: int, moving: bool, preview := false) -> Node3D
 	scene.name = "Vehicle"
 	for mesh in scene.find_children("*", "MeshInstance3D", true, false):
 		mesh.visibility_range_end = 108
-		mesh.lod_bias = 1.0 if moving or preview else .63
+		mesh.lod_bias = 1.6 if moving or preview else .54
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://motor/wheels.gdshader")
 		material.set_shader_parameter("grain", Relief.grain())

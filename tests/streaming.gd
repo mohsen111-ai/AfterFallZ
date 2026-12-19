@@ -104,11 +104,43 @@ func _check_shadow(model: MeshInstance3D) -> void:
 	)
 
 
+func _detail(land) -> void:
+	var stand = land._forests[Vector2i.ZERO]
+	var anchor: Vector3 = stand._poses[0].origin
+	var point := Vector2(anchor.x, anchor.z)
+	stand.follow(point, 28.)
+	_require(stand._selected[0] == 1, "A nearby tree has full limbs")
+	stand.follow(point + Vector2.RIGHT * 30., 28.)
+	_require(stand._selected[0] == 1, "A tree at the detail boundary retains its limbs")
+	stand.follow(point + Vector2.RIGHT * 34., 28.)
+	_require(stand._selected[0] == 0, "A remote tree returns to the skyline batch")
+	stand.follow(point + Vector2.RIGHT * 26., 28.)
+	_require(stand._selected[0] == 1, "Driving back restores the tree")
+	stand.follow(point + Vector2.RIGHT * 26., 18.)
+	_require(stand._selected[0] == 0, "A setting change works at rest")
+	for hull in land._casters.values():
+		_require(hull.get_faces().size() <= 14 * 3, "Lightweight tree shadow")
+	var grid := preload("res://world/relief.gd").outer_grid()
+	var area := 0
+	for i in range(0, grid.size(), 3):
+		var a := Vector2(grid[i] % 21, floori(grid[i] / 21.))
+		var b := Vector2(grid[i + 1] % 21, floori(grid[i + 1] / 21.))
+		var c := Vector2(grid[i + 2] % 21, floori(grid[i + 2] / 21.))
+		var twice := (b - a).cross(c - a)
+		_require(twice > 0., "Terrain faces upwards")
+		area += int(twice)
+	_require(area == 800, "Coarse terrain covers a complete cell")
+	for i in 21:
+		for edge in [i, 420 + i, i * 21, i * 21 + 20]:
+			_require(grid.has(edge), "All shared edge samples remain in distant terrain")
+
+
 func _check() -> void:
 	var game = MAIN.instantiate()
 	root.add_child(game)
 	var land = game.district.landscape
 	_check_shells(land)
+	_detail(land)
 	var visited := {}
 	var outfits := {}
 	var people := 0
@@ -143,6 +175,12 @@ func _check() -> void:
 				"Stream center %s" % key
 			)
 			visited[key] = true
+			_require(land._forests.size() == land.active.size(), "Forest cells match streamed terrain")
+			var forest = land._forests[key]
+			var visible: int = forest.multimesh.visible_instance_count
+			for batch in forest._near:
+				visible += batch.visible_instance_count
+			_require(visible == forest._poses.size(), "One render instance per tree at " + str(key))
 			_check_routes(game, key)
 			var district_cell: Node3D = land.active[key]
 			for person in district_cell.find_children("*", "MeshInstance3D", true, false):

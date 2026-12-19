@@ -1,3 +1,27 @@
+# AfterFallZ 0.6.4 · Forest and driving
+
+[Download the signed ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.4-arm64.apk) · [Verify the checksum](https://github.com/mohsen111-ai/AfterFallZ/blob/downloads/SHA256SUMS)
+
+These frames use assets and scripts extracted from the 0.6.4 APK in Godot 4.6.3 Mobile on software Vulkan. The desktop driver decoded ETC2 textures to RGBA. High was set to 60 FPS. Phone frame rates and heat remain unmeasured.
+
+The [driving check](../tests/trail_view.gd) stages the Conquer at road speed and holds the accelerator across the edge of the forecourt. The pickup is climbing the grassy slope in third gear at 65 km/h, 52 physics ticks into the test.
+
+![Pickup on the slope east of Mercy Pass at 1440 × 720](gallery/v64-verge.webp)
+
+The [district gallery](../tests/district_gallery.gd) captures the following locations at 1280 × 720 with the HUD hidden.
+
+| Mercy Pass in 0.6.3 | Same viewpoint in 0.6.4 |
+| --- | --- |
+| ![Previous forest](gallery/v63-timber.webp) | ![Rebuilt forest](gallery/v64-timber.webp) |
+
+![Fir branches from below](gallery/v64-pine.webp)
+
+![Forest edge above the road](gallery/v64-trail.webp)
+
+![Understory on the hill](gallery/v64-woods.webp)
+
+![Approach to the pumps](gallery/v64-route.webp)
+
 # AfterFallZ 0.6.3 · District renewal
 
 [Download the signed ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.3-arm64.apk) · [Verify the checksum](https://github.com/mohsen111-ai/AfterFallZ/blob/downloads/SHA256SUMS)

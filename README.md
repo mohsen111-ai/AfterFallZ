@@ -1,8 +1,12 @@
 # AfterFallZ
 
-AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.3** rebuilds 16 addresses in the existing 1 × 1 km district. Six new plans bring the district to 17 layouts across 36 buildings and eight camps. The red starter house, electrical route, vehicle collection and player-built homesteads remain in place.
+AfterFallZ is a native, offline first-person Android survival RPG built with Godot 4.6.3, typed GDScript and the Mobile renderer. **0.6.4** updates the forest and driving across the existing 1 × 1 km district. The 36 buildings, eight camps, vehicles, quests and player-built homes remain in place.
 
-[Download the 0.6.3 ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.3-arm64.apk) · [See the 0.6.3 in-engine screenshots](docs/gallery.md) · [Asset register](docs/assets.md)
+[Download the 0.6.4 ARM64 preview](https://raw.githubusercontent.com/mohsen111-ai/AfterFallZ/downloads/AfterFallZ-0.6.4-arm64.apk) · [In-engine screenshots](docs/gallery.md) · [Asset register](docs/assets.md)
+
+### Test the new build
+
+Select **High** and **60 FPS**. Turn on **Diagnostics**. Drive from the Mercy Pass pumps onto grass with the accelerator held, then return to asphalt. Watch the gear indicator and listen to the tires. Take the forest road toward Alder Creek and compare the average and 1% low after the phone has warmed up. Check the display refresh rate under **Advanced Graphics** before trying the higher frame limits.
 
 ### A route through the renovated district
 
@@ -64,7 +68,7 @@ Walk to the blue-green pickup at the Mercy Pass gas station. Aim at its side, ta
 
 Use **Settings → Driving Layout** to move the driving buttons separately from the walking controls. Size, opacity and sensitivity apply to both. Set a map pin before driving for direction and distance. The chase camera follows turns and returns behind the vehicle after a swipe. The engine attracts nearby infected. A slow bump pushes them back, a moderate hit staggers them and a fast hit knocks them down for good. Driving through them keeps the car moving. Trees, large rocks, buildings and other vehicles remain solid. Hitting them at speed damages the vehicle. Brake and reverse to get clear. Avoid deep water and steep hills.
 
-Steering tightens at low speeds and eases on the highway. The camera smooths changes in elevation and widens at speed. Listen for the change from asphalt to loose ground as you leave the road. Engine pitch varies with model, throttle and gear.
+Steering tightens at low speeds and eases on the highway. The camera smooths changes in elevation and widens at speed. Ordinary tires retain 91% of the vehicle’s current top speed on open ground. The trail kit keeps its full fitted speed off road. Grip and speed blend over the shoulder. The tire loop continues with a quieter layer of loose grit. Engine pitch varies with model, throttle and gear.
 
 | Model | Cargo | First local vehicle |
 |---|---:|---|
@@ -147,21 +151,24 @@ The road network and original station stay loaded. A compact 201 × 201 grid sto
 
 ### Performance
 
-Start with **Medium**, **60** and **Diagnostics** on. The FPS limit sets a ceiling. The overlay reports the average FPS over roughly half a second, the 1% low and peak frame time over the last five seconds, and the current 3D render scale. The 1% low is the rate corresponding to the mean duration of the slowest 1% of frames. A 60 FPS frame takes about 16.7 ms. Pausing clears the history.
+Start with **High**, **60** and **Diagnostics** on. The FPS limit sets a ceiling. The overlay reports the average FPS over roughly half a second, the 1% low and peak frame time over the last five seconds, and the current 3D render scale. The 1% low is the rate corresponding to the mean duration of the slowest 1% of frames. A 60 FPS frame takes about 16.7 ms. Pausing clears the history.
 
 | Preset | 3D scale limit | Shadow distance | MSAA |
 |---|---|---|---|
 | Low | 65%, up to 640 px tall | Off | Off |
 | Medium | 83%, up to 800 px tall | 26 m | Off |
-| High | 100%, up to 960 px tall | 40 m | 2× |
+| High at 30 FPS | 100%, up to 960 px tall | 40 m | 2× |
+| High at 60 FPS | 100%, up to 900 px tall | 40 m | Off |
+| High at 90 FPS | 100%, up to 864 px tall | 40 m | Off |
+| High at 120 FPS | 100%, up to 800 px tall | 40 m | Off |
 
 The UI stays at the screen resolution. Medium and High use one shadow map with a gradual distance fade to avoid the visible jump in detail near the camera.
 
-**Settings → Frame limit** cycles through 30, 60, 90 and 120 FPS. The corresponding frame budgets are 33.33, 16.67, 11.11 and 8.33 ms. Android and the active display refresh mode can limit delivery below the selected cap. **Advanced Graphics** shows the reported refresh rate when available. It allows separate changes to 3D resolution, shadow distance, ground cover, draw distance, texture mip bias, MSAA and adaptive resolution. Selecting a preset clears overrides. Texture detail controls the sampled mip level. All levels share the same installed assets.
+**Settings → Frame limit** cycles through 30, 60, 90 and 120 FPS. The corresponding frame budgets are 33.33, 16.67, 11.11 and 8.33 ms. Android and the active display refresh mode can limit delivery below the selected cap. **Advanced Graphics** shows the reported refresh rate when available. It allows separate changes to 3D resolution, shadow distance, ground cover, draw distance, texture mip bias, MSAA and adaptive resolution. Selecting a preset clears overrides. Manual resolution and anti-aliasing choices take priority at any cap. FXAA is also available separately. Texture detail controls the sampled mip level. All levels share the same installed assets.
 
 Adaptive resolution is off by default. When enabled, sustained slow frames reduce the selected render scale in 8% steps down to 76% of that scale, subject to the engine floor. Recovery needs three stable measurement windows. If Android itself is capping delivery, reducing resolution may only blur the scene. Check the displayed Hz first.
 
-#### 0.6.3 workload check
+#### 0.6.4 workload check
 
 We compared the same ten cloudy views at 896 × 504 with Godot 4.6.3 Mobile on software Vulkan. The lower resolution affects distance-based mesh selection, so compare only rows within this table.
 
@@ -170,8 +177,14 @@ We compared the same ten cloudy views at 896 × 504 with Godot 4.6.3 Mobile on s
 | 0.6.2 High | 78,284 | 26,089 | 68.8 |
 | 0.6.3 High | 54,661 | 24,703 | 70.4 |
 | 0.6.3 Medium | 50,724 | 21,018 | 62.8 |
+| 0.6.4 High | 51,329 | 16,930 | 62.0 |
+| 0.6.4 Medium | 46,779 | 14,302 | 56.2 |
 
-The interior view fell from 104,275 to 74,692 visible primitives. Trim, grass blades and tree boughs lose detail at distance. Solid walls and slabs can occlude rooms, furnishings stop drawing at 26 m, and simplified meshes cast shadows. The detailed terrain shaders, cutout foliage, MSAA and flashlight still cost GPU time. In three separate headless sweeps the 95th percentile streaming job took 2.00–2.38 ms, with worst jobs of 8.77–47.28 ms. Those timings cover the streaming call alone on the cloud CPU. They exclude rendering, full frame time and Android scheduling.
+On High the ten views averaged 31% fewer shadow primitives, 6% fewer visible primitives and 12% fewer visible draws than 0.6.3. The close view directly under a tree used more visible triangles, rising from 14,957 to 19,258. These counts describe rendering work and cannot establish device FPS.
+
+In one paired software Vulkan run, eight of ten views rendered faster. The mean of the ten median frame intervals fell from 72.38 to 62.20 ms. Looking straight up under a pine rose from 28.93 to 35.53 ms and the town view rose from 60.48 to 62.26 ms. These are wall times on llvmpipe with a stationary camera. They include driver scheduling and exclude streaming during travel. [See all ten measurements and reproduction steps](docs/forest-performance.md).
+
+On Long draw distance, trees use full branches within 28 m and switch back to the shared distant batch beyond 32 m. The transition margin limits repeated switching. The game updates the selection every two metres of travel. Shadow geometry uses 14 triangles per tree. Dry terrain cells simplify in the distance while retaining every boundary sample. Physics always uses the detailed terrain.
 
 For the Infinix GT 30 Pro, compare a fixed route at 60, 90 and 120 FPS with adaptive resolution off. Record the average, 1% low, peak milliseconds and 3D scale through the forest, the town and the stairwell, then repeat after 15 minutes. Repeat one run at 75% resolution with MSAA off. A large gain points to GPU workload. If the frame time barely changes, check display mode, CPU work and streaming stalls. Phone performance and sustained 120 FPS remain unverified.
 
@@ -224,6 +237,12 @@ The Android preview workflow runs manually from Actions when on the default bran
 The preview uses its own package ID, `com.mohsen111ai.afterfallz.preview`. The export script creates or reuses a **development-only** PKCS12 at `$XDG_DATA_HOME/AfterFallZ-keys/preview.p12` (default data directory `~/.local/share`) or the path in AFZ_PREVIEW_KEY. Keep the file outside the repository. The preview uses a conventional test password. Never reuse this key for a public release.
 
 Android updates require the same certificate. For repeatable CI preview signing, the repository owner can provision AFZ_PREVIEW_KEYSTORE as a GitHub Actions secret containing the base64 preview key. Without that secret, each hosted run generates a temporary key. Switching keys requires uninstalling the old preview and loses local preferences. Never send signing files in chat or commit them.
+
+### 0.6.4 regression checks
+
+The driving suite covers sustained throttle across the shoulder, gear continuity and layered tire sound. The terrain tests check the coarse grid area and shared borders, near and far tree counts and the full district sweep. The graphics tests cover 30, 60, 90 and 120 FPS settings, manual overrides and recovery after slow frames. Both source and packaged game tests use the same seven suites.
+
+For the driving capture use `tests/trail_view.gd` with a fresh profile, a 1440 × 720 viewport, `--fixed-fps 60` and an existing `AFZ_REPORT` directory. The script stages the pickup at highway speed, presses the accelerator via touch and checks third gear on rough ground.
 
 ### 0.6.3 regression checks
 

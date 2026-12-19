@@ -86,6 +86,7 @@ func _ready() -> void:
 
 
 func activate(index: int, start: Vector3, finish: Vector3, fast: bool) -> void:
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_home = start
 	_end = finish
 	_destination = finish
@@ -415,6 +416,12 @@ func tick(delta: float, walker: Walker, daylight: float) -> bool:
 		_fall(delta)
 		return false
 	var range_sq := position.distance_squared_to(walker.position)
+	# Distant patrols can be behind the camera yet still submit the whole
+	# animated mesh to the sun pass. Drop it inside the existing fade zone.
+	if range_sq > 39 * 39 and _mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif range_sq < 36 * 36 and _mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if range_sq > 36 * 36 and state == State.PATROL:
 		# Outside perception range, idle in place at a reduced animation rate.
 		velocity = Vector3.ZERO
