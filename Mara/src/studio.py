@@ -32,6 +32,12 @@ def pbr(title,key):
  for i,(pin,tag) in enumerate([('Base Color','BaseColor'),('Roughness','Roughness'),('Normal','Normal')]):tex(m,pin,key+'-'+tag,i)
  return m
 skin=pbr('Skin | UV portrait','Skin')
+bs=skin.node_tree.nodes['Principled BSDF']
+bs.inputs['Specular IOR Level'].default_value=.37
+bs.inputs['Subsurface Weight'].default_value=.16
+bs.inputs['Subsurface Scale'].default_value=.0029
+bs.inputs['Subsurface Radius'].default_value=(1.,.49,.31)
+
 eye=finish('Hazel | wet cornea',.114,0,.58)
 tex(eye,'Base Color','Hazel',0)
 def dyed(title,key,spec):
@@ -69,12 +75,12 @@ world.node_tree.nodes['Background'].inputs[1].default_value=.34;sc.world=world
 def light(n,pos,d,e):
  m=B.data.lights.new(n,'AREA');m.energy=e;m.shape='DISK';m.size=d
  ob=B.data.objects.new(n,m);link(ob);ob.location=pos;aim(ob,(0,-.05,1.58))
-light('Key',(-.865,-1.32,2.43),1.2,34)
-light('Fill',(.98,-.75,1.88),1.14,14)
+light('Key',(-1.1,-1.12,2.32),1.26,39)
+light('Fill',(.98,-.75,1.88),1.32,10)
 light('Separation',(-.54,.93,2.34),.87,26)
 light('Top',(.56,.51,2.62),.91,16)
-light('Eye reflection',(-.36,-1.17,1.826),.16,2.16)
-light('Eye return',(.43,-1.17,1.735),.072,.39)
+light('Eye reflection',(-.36,-1.17,1.895),.133,1.97)
+light('Eye return',(.43,-1.17,1.735),.085,.24)
 sc.render.engine='CYCLES';sc.cycles.max_bounces=3
 sc.cycles.use_denoising=False;sc.cycles.use_adaptive_sampling=True
 sc.cycles.samples=int(os.getenv('SAMPLES','12'));sc.cycles.adaptive_threshold=.034;sc.cycles.adaptive_min_samples=min(sc.cycles.samples,16)
@@ -85,10 +91,10 @@ ao=nodes.new('CompositorNodeAlphaOver');ao.inputs[1].default_value=(.204,.219,.2
 sc.node_tree.links.new(nodes['Render Layers'].outputs['Image'],ao.inputs[2]);sc.node_tree.links.new(ao.outputs[0],nodes['Composite'].inputs[0])
 sc.render.resolution_percentage=100
 cams={}
-for name,a in [('Front',0),('Three-quarter',38),('Profile',90),('Reverse',-40),('Left',-90),('Check',4)]:
+for name,a in [('Front',0),('Three-quarter',38),('Profile',90),('Reverse',-40),('Left',-90),('Check',0),('Angle',35),('Side',90),('Opposite',-34)]:
  cam=B.data.cameras.new(name);ob=B.data.objects.new(name,cam);link(ob);cam.lens=96
- target=Vector((0,-.048,1.587)) if name!='Check' else Vector((0,-.055,1.561))
- ob.location=target+Vector((sin(rad(a)),-cos(rad(a)),0))*(1.189 if name!='Check' else .75)
+ target=Vector((0,-.048,1.597)) if name not in ('Check','Angle','Side','Opposite') else Vector((0,-.066,1.563))
+ ob.location=target+Vector((sin(rad(a)),-cos(rad(a)),0))*(1.064 if name not in ('Check','Angle','Side','Opposite') else .742)
  aim(ob,target);cams[name]=ob
 def activate(name):
  sc.camera=cams[name]

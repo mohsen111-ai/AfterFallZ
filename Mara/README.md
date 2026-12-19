@@ -1,14 +1,21 @@
-# Mara • paused art study
+# Mara · Face study 04
 
-The latest portrait is an unapproved, static head and shoulders study. Open sources/Mara-Face.blend in Blender 4.3.2. Textures are packed. Front, Profile and Three-quarter are the last studio views. Other renders are earlier work in progress. Skin-Sculpt-Normal.png is an experimental, untested bake for the unsubdivided cage.
+Open [the packed project](sources/Mara-Face.blend) in Blender 4.3.2 or inspect the [GLB](sources/Mara-Face.glb). The four neutral studio views were rendered from this project with Cycles on CPU. The [glTF report](sources/Mara-Face.glb.json) covers export validity. The model has no in-game performance measurements yet.
 
-To rebuild from Mara/ on Linux with Blender 4.3.2, Python 3.12, NumPy 2.3.5, Pillow 12.3.0 and SciPy 1.17.0, run the commands below in a fresh copy. They overwrite the outputs.
+The proportions, midline profile, eye and lid placement are in [anatomy.py](src/anatomy.py). The head and hair builders add lashes, brows, lip geometry and hair locks. The UV skin set includes 2K base color, normal and roughness. The earlier full-character iterations are in [Previous](../Previous).
 
-```
+To regenerate from this directory in a clean copy, use Blender 4.3.2, Python 3.12, NumPy, Pillow and SciPy. The following commands overwrite the outputs.
+
+```sh
 python3 src/verify.py
 (cd src && python3 paint.py && python3 materials.py)
-HEIGHT=2048 SAMPLES=104 ./review Front Three-quarter Profile save
-./runbake
+./review save
 ```
 
-See [source credits](SOURCES.md). Earlier full-character iterations are archived separately in Previous.
+To render the packed project using Blender 5.2's Python module with native Open Image Denoise, run the following command in an environment with bpy 5.2.0.
+
+```sh
+HEIGHT=1728 SAMPLES=24 python3.13 src/portraits.py -- Check Angle Side Front
+```
+
+[Source manifest](SOURCES.md)

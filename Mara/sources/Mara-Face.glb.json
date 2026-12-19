@@ -2,7 +2,7 @@
   "uri": "sources/Mara-Face.glb",
   "mimeType": "model/gltf-binary",
   "validatorVersion": "2.0.0-dev.3.10",
-  "validatedAt": "2026-12-17T04:31:32.196Z",
+  "validatedAt": "2026-12-19T10:53:00.032Z",
   "issues": {
     "numErrors": 0,
     "numWarnings": 0,
@@ -29,7 +29,7 @@
         "pointer": "/buffers/0",
         "mimeType": "application/gltf-buffer",
         "storage": "glb",
-        "byteLength": 30483824
+        "byteLength": 30620964
       },
       {
         "pointer": "/images/0",
@@ -169,8 +169,8 @@
     "hasTextures": true,
     "hasDefaultScene": true,
     "drawCallCount": 20,
-    "totalVertexCount": 57296,
-    "totalTriangleCount": 75419,
+    "totalVertexCount": 59906,
+    "totalTriangleCount": 78489,
     "maxUVs": 1,
     "maxInfluences": 0,
     "maxAttributes": 5

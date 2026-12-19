@@ -1,0 +1,8 @@
+.cache/
+.config/
+.local/
+__pycache__/
+*.pkl
+*.npy
+*.log
+*.blend1
