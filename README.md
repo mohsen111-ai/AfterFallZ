@@ -191,7 +191,7 @@ We compared the same ten cloudy views at 896 × 504 with Godot 4.6.3 Mobile on s
 
 On High the ten views averaged 31% fewer shadow primitives, 6% fewer visible primitives and 12% fewer visible draws than 0.6.3. The close view directly under a tree used more visible triangles, rising from 14,957 to 19,258. These counts describe rendering work and cannot establish device FPS.
 
-In one paired software Vulkan run, eight of ten views rendered faster. The mean of the ten median frame intervals fell from 72.38 to 62.20 ms. Looking straight up under a pine rose from 28.93 to 35.53 ms and the town view rose from 60.48 to 62.26 ms. These are wall times on llvmpipe with a stationary camera. They include driver scheduling and exclude streaming during travel. [See all ten measurements and reproduction steps](docs/forest-performance.md).
+In one paired software Vulkan run, eight of ten views rendered faster. The mean of the ten median frame intervals fell from 72.38 to 62.20 ms. Looking straight up under a pine rose from 28.93 to 35.53 ms and the town view rose from 60.48 to 62.26 ms. These are wall times on llvmpipe with a stationary camera. They include driver scheduling and exclude streaming during travel. [See all ten measurements and reproduction steps](docs/forest-performance.md#064-performance-check).
 
 On Long draw distance, trees use full branches within 28 m and switch back to the shared distant batch beyond 32 m. The transition margin limits repeated switching. The game updates the selection every two metres of travel. Shadow geometry uses 14 triangles per tree. Dry terrain cells simplify in the distance while retaining every boundary sample. Physics always uses the detailed terrain.
 
